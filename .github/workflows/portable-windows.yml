@@ -120,6 +120,8 @@ jobs:
           retention-days: 7
       - name: Test native libraries
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace --lib -j 2
+      - name: Check native application
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml -j 2
 
   portable:
     if: ${{ inputs.desktop_artifact_run == '' }}
@@ -227,6 +229,11 @@ jobs:
           $env:APPDATA = Join-Path $env:RUNNER_TEMP 'dictation-probe/roaming'
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'dictation-probe/local'
           New-Item -ItemType Directory -Path $env:APPDATA, $env:LOCALAPPDATA -Force | Out-Null
+          $runtime = Join-Path $env:APPDATA 'Music Island/dictation/runtime/handy-0.9.7'
+          $stale = Join-Path $runtime ('abi1-' + ('0' * 64))
+          $unknown = Join-Path $runtime 'keep-folder'
+          New-Item -ItemType Directory -Path $stale, $unknown -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $stale 'old-engine.dll') -Value 'old bundle'
           $probe = Start-Process -FilePath $exe.FullName -ArgumentList '--dictation-runtime-check' `
             -WindowStyle Hidden -Wait -PassThru
           $report = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Music Island/dictation/runtime-check.json') -Raw
@@ -234,6 +241,12 @@ jobs:
           if ($probe.ExitCode -ne 0 -or ($report | ConvertFrom-Json).vad -ne 'passed') {
             throw 'Bundled dictation engine did not pass the VAD probe'
           }
+          $bundles = @(Get-ChildItem -LiteralPath $runtime -Directory | Where-Object Name -Match '^(retired-)?abi[0-9]+-[a-f0-9]{64}$')
+          if ((Test-Path -LiteralPath $stale) -or !(Test-Path -LiteralPath $unknown) -or
+              $bundles.Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $bundles[0].FullName 'music_island_dictation.dll'))) {
+            throw 'Dictation runtime cache migration failed'
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY 'Dictation cache migration passed in a disposable profile.'
           Add-Content $env:GITHUB_STEP_SUMMARY "Music Island $version (Windows x64) — $($exe.Length) bytes"
           Add-Content $env:GITHUB_STEP_SUMMARY "`nSHA256: $sha256"
 

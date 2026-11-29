@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.1
+
+- Dictation frees disk space by removing unused copies of its bundled engine after the current engine loads successfully.
+
 ## 3.3.0 — 2026-11-27
 
 - GigaAM-v4 is the first recommendation for Russian dictation. Download 255 MB to transcribe after recording, or enable streaming on the same model card for live text. Both modes together take 1.22 GB.

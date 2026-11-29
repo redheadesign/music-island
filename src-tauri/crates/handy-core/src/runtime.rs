@@ -1,23 +1,29 @@
 //! Versioned C ABI client. No Tauri, Rust object or allocator crosses the DLL.
-use crate::embedded_assets::EmbeddedAsset;
+use crate::embedded_assets::{self, EmbeddedAsset};
 use anyhow::{anyhow, bail, Context, Result};
 use music_island_dictation_protocol::{self as protocol, *};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    path::{Path, PathBuf},
+    fs::{self, File},
+    os::windows::fs::OpenOptionsExt,
+    path::Path,
     sync::OnceLock,
 };
 include!(concat!(env!("OUT_DIR"), "/runtime_assets.rs"));
 struct Runtime {
     _library: libloading::Library,
+    _bundle_pin: File,
     call: Call,
     release: Release,
 }
 static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
 pub(crate) use crate::embedded_assets::checked_directory;
-fn extract() -> Result<PathBuf> {
+
+const RETIRED_PREFIX: &str = "retired-";
+
+fn bundle_version() -> Result<String> {
     if RUNTIME_FILES.is_empty() {
         bail!("This development build has no dictation engine. Run npm run dictation:bundle, then rebuild.");
     }
@@ -26,15 +32,122 @@ fn extract() -> Result<PathBuf> {
         digest.update(asset.name);
         digest.update(asset.sha256);
     }
-    let version = format!("abi{}-{:x}", ABI_VERSION, digest.finalize());
-    let path = crate::portable::resources().join(version);
-    crate::embedded_assets::extract_assets(RUNTIME_FILES, &path)?;
-    Ok(std::fs::canonicalize(path)?)
+    Ok(format!("abi{}-{:x}", ABI_VERSION, digest.finalize()))
 }
+
+fn lock_cache(root: &Path) -> Result<File> {
+    checked_directory(root)?;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(root.join(".install.lock"))?;
+    embedded_assets::reject_link(&lock.metadata()?)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn is_bundle_version(name: &str) -> bool {
+    let Some((abi, hash)) = name
+        .strip_prefix("abi")
+        .and_then(|name| name.split_once('-'))
+    else {
+        return false;
+    };
+    !abi.is_empty()
+        && abi.bytes().all(|byte| byte.is_ascii_digit())
+        && hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn prune_cache(root: &Path, current: &str) -> std::io::Result<()> {
+    for entry in fs::read_dir(root)?.flatten() {
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let retired = name.strip_prefix(RETIRED_PREFIX);
+        if name == current || !is_bundle_version(retired.unwrap_or(name)) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(metadata) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !metadata.is_dir() || embedded_assets::reject_link(&metadata).is_err() {
+            continue;
+        }
+        // Windows can reject a rename when the bundle is in use. Retire the whole
+        // directory first so that an interrupted deletion leaves a retryable path.
+        let result = if retired.is_some() {
+            fs::remove_dir_all(path)
+        } else {
+            let target = root.join(format!("{RETIRED_PREFIX}{name}"));
+            fs::rename(path, &target).and_then(|()| fs::remove_dir_all(target))
+        };
+        if let Err(error) = result {
+            log::debug!("Could not prune dictation runtime bundle {name}: {error}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn prunes_only_inactive_bundle_directories_and_retries_in_use_bundles() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let current = format!("abi1-{}", "a".repeat(64));
+        let stale = format!("abi1-{}", "b".repeat(64));
+        let busy = format!("abi1-{}", "c".repeat(64));
+        let retired = format!("retired-abi1-{}", "d".repeat(64));
+        let archive = format!("abi1-{}", "e".repeat(64));
+        for name in [&current, &stale, &busy, &retired] {
+            let path = root.join(name);
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("engine.dll"), b"engine").unwrap();
+        }
+        fs::write(root.join(&archive), b"keep").unwrap();
+        for name in ["resources", "abi1-other"] {
+            fs::create_dir(root.join(name)).unwrap();
+        }
+
+        let pin = File::open(root.join(&busy).join("engine.dll")).unwrap();
+        prune_cache(root, &current).unwrap();
+        assert!(!root.join(&stale).exists());
+        assert!(!root.join(retired).exists());
+        assert!(root.join(&busy).join("engine.dll").exists());
+
+        drop(pin);
+        prune_cache(root, &current).unwrap();
+        assert!(!root.join(busy).exists());
+        assert!(root.join(current).join("engine.dll").is_file());
+        assert_eq!(fs::read(root.join(archive)).unwrap(), b"keep");
+        assert!(root.join("resources").is_dir());
+        assert!(root.join("abi1-other").is_dir());
+    }
+}
+
 impl Runtime {
     fn load() -> Result<Self> {
-        let directory = extract()?;
+        let version = bundle_version()?;
+        let root = crate::portable::resources();
+        let _cache_lock = lock_cache(&root)?;
+        let directory = root.join(&version);
+        embedded_assets::extract_assets(RUNTIME_FILES, &directory)?;
+        let directory = fs::canonicalize(directory)?;
         let path = directory.join("music_island_dictation.dll");
+        // Keep an open handle inside the directory while the DLL and its backends
+        // can be used. Another process can then reuse the bundle without retiring it.
+        let bundle_pin = File::open(&path)?;
         // Search only this verified bundle and standard system directories.
         let library = unsafe {
             libloading::os::windows::Library::load_with_flags(&path, 0x00000100 | 0x00000800)?
@@ -49,6 +162,7 @@ impl Runtime {
         let release = unsafe { *library.get(b"music_island_dictation_release\0")? };
         let runtime = Self {
             _library: library,
+            _bundle_pin: bundle_pin,
             call,
             release,
         };
@@ -58,6 +172,9 @@ impl Runtime {
             },
             &[],
         )?;
+        if let Err(error) = prune_cache(&root, &version) {
+            log::debug!("Could not scan the dictation runtime cache: {error}");
+        }
         Ok(runtime)
     }
     fn call<T: DeserializeOwned>(&self, request: &Request, audio: &[f32]) -> Result<T> {

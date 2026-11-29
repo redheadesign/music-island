@@ -186,6 +186,11 @@ Browser verification covers scoped island materials and the graphite settings ch
 
 Native checks: run the isolated `--dictation-runtime-check` from an EXE-only folder without Handy or adjacent DLLs. Compare identical WAV/model/backend runs with Handy on the same hardware, recording cold load, recognition time and peak/private memory. Test RU/EN short/long recordings, hold/toggle/combined mode, Escape, input device removal/change, playback mute restoration, Better Voice concurrently, and focus-preserving paste into several editors (including closed target and clipboard recovery). Disabled dictation must retain neither an open microphone nor an ASR model. Hidden overlays must not animate.
 
+For the runtime cache upgrade, start with two or more `abi1-<hash>` folders under
+`dictation/runtime/handy-0.9.7`. Launch the candidate with dictation enabled,
+record a phrase with an installed model, then check that the cache contains one
+engine bundle and the `resources` folder. Restart the candidate and dictate again.
+
 After a cold app start, begin speaking as soon as recording starts. The shell
 and fox should be visible before the effect is ready, and Escape should still
 cancel. Repeat with Waves and with reduced motion, then start a second session

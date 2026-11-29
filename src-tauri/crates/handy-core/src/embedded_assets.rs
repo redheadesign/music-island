@@ -36,7 +36,7 @@ pub(crate) fn checked_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn reject_link(meta: &fs::Metadata) -> Result<()> {
+pub(crate) fn reject_link(meta: &fs::Metadata) -> Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

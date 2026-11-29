@@ -402,6 +402,11 @@ Owned dictation data is under `%APPDATA%\Music Island\dictation\`:
 - `runtime/handy-0.9.7/abi1-<hash>`: verified inference DLLs extracted from the EXE.
 - `settings_store.json`, `logs`: native preferences and diagnostics.
 
+After the current dictation engine initializes successfully, Music Island clears
+unused engine bundles from the runtime cache. If another process is using a
+bundle, cleanup retries the next time the engine starts. Older EXEs can extract
+their bundled engine again when launched.
+
 Deleting the EXE does not remove these files. **System → Data** shows sizes and
 can open the folder, delete dictation models, clear history, or remove all Music
 Island data and exit. Full removal shows the exact application folders first.
