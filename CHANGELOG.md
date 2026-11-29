@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.3.1
+## 3.3.1 — 2026-11-29
 
 - Dictation frees disk space by removing unused copies of its bundled engine after the current engine loads successfully.
 
