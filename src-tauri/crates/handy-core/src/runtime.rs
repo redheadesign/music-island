@@ -154,8 +154,9 @@ impl Runtime {
                 .into()
         };
         let library: libloading::Library = library;
-        let version: Version = unsafe { *library.get(b"music_island_dictation_abi_version\0")? };
-        if unsafe { version() } != ABI_VERSION {
+        let abi_version: Version =
+            unsafe { *library.get(b"music_island_dictation_abi_version\0")? };
+        if unsafe { abi_version() } != ABI_VERSION {
             bail!("Incompatible dictation runtime ABI");
         }
         let call = unsafe { *library.get(b"music_island_dictation_call\0")? };
