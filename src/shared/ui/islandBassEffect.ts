@@ -1,6 +1,8 @@
 const BEAT_TRIGGER = .22
 const MIN_RISE = .1
 const BEAT_COOLDOWN_MS = 240
+const ATTACK_SECONDS = .07
+const RELEASE_SECONDS = .16
 const beatByCard = new WeakMap<HTMLElement, { at: number; interval: number }>()
 
 /** Time the second peak of the 2-beat gesture to a recent, regular bass attack. */
@@ -17,6 +19,7 @@ export function localHeartDuration(button: HTMLElement, now = performance.now())
 
 /** Drive the two wave fronts and remember regular attacks for the local heart gesture. */
 export function createIslandBassEffect(layer: HTMLElement) {
+  const rings = layer.querySelector<HTMLElement>('.island-feedback__rings')
   let previous = 0
   let drive = 0
   let lastSampleAt: number | undefined
@@ -27,7 +30,7 @@ export function createIslandBassEffect(layer: HTMLElement) {
   let lastBeatAt = -Infinity
 
   function clear() {
-    layer.style.removeProperty('--island-wave-drive')
+    rings?.style.removeProperty('--island-wave-drive')
     drive = 0
     appliedDrive = 0
     lastSampleAt = undefined
@@ -49,16 +52,18 @@ export function createIslandBassEffect(layer: HTMLElement) {
     lastSampleAt = now
     // Butterchurn AudioLevels (MIT): use different attack and release rates,
     // corrected for elapsed time rather than assuming a fixed frame cadence.
-    const retention = (level > drive ? .85 : .93) ** (30 * seconds)
+    const retention = Math.exp(-seconds / (level > drive ? ATTACK_SECONDS : RELEASE_SECONDS))
     drive = drive * retention + level * (1 - retention)
     const gain = Number(layer.dataset.bassGain ?? 1)
-    const next = Math.round(drive * gain * 500) / 500
+    const next = Math.round(Math.min(1, drive * gain) * 100) / 100
     const needsFronts = next > 0 && (!fronts.length || fronts.some(front => front.playState === 'idle'))
     if (next !== appliedDrive || needsFronts) {
-      if (next > 0) layer.style.setProperty('--island-wave-drive', String(next))
-      else layer.style.removeProperty('--island-wave-drive')
+      if (next !== appliedDrive) {
+        if (next > 0) rings?.style.setProperty('--island-wave-drive', String(next))
+        else rings?.style.removeProperty('--island-wave-drive')
+      }
       if (needsFronts) {
-        fronts = (layer.getAnimations?.({ subtree: true }) ?? []).filter(
+        fronts = (rings?.getAnimations?.({ subtree: true }) ?? []).filter(
           animation => 'animationName' in animation && animation.animationName === 'island-glass-wave-out',
         )
       }

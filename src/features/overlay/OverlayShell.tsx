@@ -204,6 +204,8 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   const discoveredServers = useLocalServersController(localServersEnabled && expandedVisible && !localServers)
   const localServersController = localServers ?? discoveredServers
   const showLocalServers = expandedVisible && localServersEnabled && localServersController.servers.length > 0
+  const activeWave = waveContext?.active
+  const bottomRailRef = useRef<HTMLDivElement>(null)
   const localServersRef = useRef<HTMLElement | null>(null)
   const latestAllowed = config.plugins.enabled.includes('dictation') && uiPrefs.showLatestDictationMessage === true
   const history = useLatestDictationMessage(latestAllowed && !latestDictation)
@@ -391,7 +393,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   useEffect(() => {
     if ((!showLocalServers && !showLatestMessage) || !isTauriRuntime()) return
     const observer = new ResizeObserver(publishWidgetRegions)
-    for (const panel of [localServersRef.current, latestMessageRef.current]) {
+    for (const panel of [bottomRailRef.current, localServersRef.current, latestMessageRef.current]) {
       if (panel) observer.observe(panel)
     }
     if (hoverZoneRef.current) observer.observe(hoverZoneRef.current)
@@ -435,7 +437,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     expandedVisible,
     windowPhase,
     showIslandUpdate,
-    waveContext?.active,
+    activeWave,
   ])
 
   useEffect(() => {
@@ -1077,14 +1079,14 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
                 onLater={dismissIslandUpdate}
               />
             ) : null}
-            {waveContext?.active ? (
-              <ActiveSelectionChip
-                selection={waveContext.active}
-                onClear={() => void clearWaveSelection()}
-              />
-            ) : null}
-            {localServersPanel || latestMessagePanel ? (
-              <div className="island-bottom-rail">{localServersPanel}{latestMessagePanel}</div>
+            {activeWave || localServersPanel || latestMessagePanel ? (
+              <div ref={bottomRailRef} className="island-bottom-rail">
+                {activeWave ? (
+                  <ActiveSelectionChip selection={activeWave} onClear={() => void clearWaveSelection()} />
+                ) : null}
+                {localServersPanel}
+                {latestMessagePanel}
+              </div>
             ) : null}
             </div>
 

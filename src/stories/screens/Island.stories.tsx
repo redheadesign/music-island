@@ -37,6 +37,7 @@ function IslandPreview({
   reducedMotion = false,
   startCollapsed = false,
   playbackWaveEnabled = true,
+  activeWave = false,
   advancedGlass,
   factoryAppearance = false,
   includeSeek = false,
@@ -61,6 +62,7 @@ function IslandPreview({
   reducedMotion?: boolean
   startCollapsed?: boolean
   playbackWaveEnabled?: boolean
+  activeWave?: boolean
   advancedGlass?: AdvancedGlassOverrides
   factoryAppearance?: boolean
   includeSeek?: boolean
@@ -76,6 +78,7 @@ function IslandPreview({
   useEffect(() => { if (assistantLimits) void connectUsage('codex') }, [assistantLimits, connectUsage])
   useEffect(() => { if (claudeLimits) void connectUsage('claude') }, [claudeLimits, connectUsage])
   const [mode, setMode] = useState<OverlayMode>(startCollapsed ? 'compact' : 'expanded')
+  const [waveSelected, setWaveSelected] = useState(activeWave)
   const [track, setTrack] = useState<MediaSnapshot>({
     ...media,
     hasSession: !empty,
@@ -114,7 +117,12 @@ function IslandPreview({
     progressPercent: ((track.positionMs ?? 0) / (track.durationMs || 1)) * 100,
     smtcHealth: health,
     mediaSessions: [],
-    waveContext: null,
+    waveContext: activeWave ? {
+      supported: true,
+      isMyWave: true,
+      active: waveSelected ? { id: 'preview-wave', label: 'Энергичная', removable: true, iconUrl: null } : null,
+      presets: [],
+    } : null,
     autostartError: null,
     configLoaded: true, configLoadFailed: false, retryConfigLoad: () => {},
     autostartStatus: null,
@@ -144,7 +152,7 @@ function IslandPreview({
     refreshMediaSessions: noop,
     refreshWaveContext: noop,
     selectWavePreset: noop,
-    clearWaveSelection: noop,
+    clearWaveSelection: async () => { setWaveSelected(false) },
     resetPosition: noop,
     openSettingsWindow: openSettings,
     directNeedsRecovery: recovery,
@@ -539,18 +547,22 @@ export const GlassReactiveWave: StoryObj<typeof meta> = {
     }, { timeout: 4000 })
     const initial = await nextRequest()
     const canvas = within(canvasElement)
-    const rings = layer.querySelector('.island-feedback__rings')!
-    const fronts = () => layer.getAnimations({ subtree: true }).filter(
+    const rings = layer.querySelector<HTMLElement>('.island-feedback__rings')!
+    const fronts = () => rings.getAnimations({ subtree: true }).filter(
       animation => animation instanceof CSSAnimation && animation.animationName === 'island-glass-wave-out',
     )
     async function checkMotion(request: number) {
       const waves = await waitFor(() => { const items = fronts(); expect(items).toHaveLength(2); return items })
-      const opacity = () => waves.map(wave => (wave.effect as KeyframeEffect).getKeyframes().map(frame => frame.opacity))
-      const baseOpacity = opacity()
+      const peaks = () => waves.map(wave => Math.max(
+        ...(wave.effect as KeyframeEffect).getKeyframes().map(frame => Number(frame.opacity)),
+      ))
+      const restingPeaks = peaks()
       emitPreviewPlaybackBass(1, request)
       await expect(waves.every(wave => wave.playbackRate > 1 && wave.playbackRate <= 1.141)).toBe(true)
-      await expect(opacity()).toEqual(baseOpacity)
-      await expect(baseOpacity[0]).toContain('0.32')
+      for (const [index, peak] of peaks().entries()) {
+        await expect(restingPeaks[index]).toBeCloseTo(.32)
+        await expect(peak).toBeGreaterThan(restingPeaks[index] * 1.6)
+      }
     }
 
     const particles = [...layer.querySelectorAll('.island-particles > i')]
@@ -558,7 +570,7 @@ export const GlassReactiveWave: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByRole('button', { name: /^(?:Next|Следующий)$/ }))
     const skipped = await nextRequest(initial)
     emitPreviewPlaybackBass(1, initial)
-    await expect(layer.style.getPropertyValue('--island-wave-drive')).toBe('')
+    await expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
     await checkMotion(skipped)
 
     const seek = canvas.getByRole('slider', { name: /^(?:Seek track|Позиция трека)$/ })
@@ -572,12 +584,13 @@ export const GlassReactiveWave: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByRole('button', { name: /^(?:Pause|Пауза)$/ }))
     await waitFor(() => expect(getPreviewPlaybackBassRequest()).toBeUndefined())
     await expect(layer).toHaveAttribute('data-playback-motion', 'paused')
+    await expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
     await expect(getComputedStyle(rings, '::before').animationName).toBe('island-glass-wave-in')
     await expect(getComputedStyle(layer.querySelector('.island-particles')!).display).toBe('block')
     await userEvent.click(canvas.getByRole('button', { name: /^(?:Play|Воспроизвести)$/ }))
     const resumed = await nextRequest(recovered)
     emitPreviewPlaybackBass(1, recovered)
-    await expect(layer.style.getPropertyValue('--island-wave-drive')).toBe('')
+    await expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
     await checkMotion(resumed)
     await expect([...layer.querySelectorAll('.island-particles > i')]).toEqual(particles)
   },
@@ -849,6 +862,30 @@ export const LatestDictationExpanded: StoryObj<typeof meta> = {
       await expect(style.borderWidth).toBe('0px')
       await expect(style.boxShadow).not.toContain('inset')
     }
+  },
+}
+
+export const ActiveWaveWithWidgets: StoryObj<typeof meta> = {
+  ...LatestDictationExpanded,
+  name: 'Активная Моя волна · над нижними виджетами',
+  args: { ...LatestDictationExpanded.args, activeWave: true, width: 80, scale: 80 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const remove = await canvas.findByRole('button', { name: 'Выключить подборку Энергичная' })
+    const chip = remove.closest('.wave-selection-chip')!
+    const player = canvasElement.querySelector('.island-card')!
+    const servers = canvas.getByRole('region', { name: /Локальные серверы|Local servers/ })
+    const latest = canvas.getByRole('region', { name: /Последняя запись|Latest transcript/ })
+    const separation = (upper: Element, lower: Element) => lower.getBoundingClientRect().top - upper.getBoundingClientRect().bottom
+    await expect(separation(player, chip)).toBeGreaterThan(0)
+    await expect(separation(chip, servers)).toBeGreaterThan(0)
+    await expect(separation(servers, latest)).toBeGreaterThan(0)
+    const originalGap = separation(player, servers)
+    await userEvent.click(remove)
+    await expect(remove).not.toBeInTheDocument()
+    await expect(separation(player, servers)).toBeLessThan(originalGap)
+    await expect(separation(player, servers)).toBeGreaterThan(0)
+    await expect(separation(servers, latest)).toBeGreaterThan(0)
   },
 }
 

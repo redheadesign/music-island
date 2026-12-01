@@ -155,7 +155,6 @@
   .island-feedback__ambient[data-playback-motion='playing']:not(:is(.reduced-motion, [data-reduced-motion='true']) *) .island-feedback__rings::before,
   .island-feedback__ambient[data-playback-motion='playing']:not(:is(.reduced-motion, [data-reduced-motion='true']) *) .island-feedback__rings::after {
     content: '';
-    scale: 1 calc(1 + var(--island-wave-drive, 0) * .015);
     animation: island-glass-wave-out var(--island-wave-duration) calc(var(--island-wave-duration) * var(--ring-phase)) linear infinite;
   }
   .island-feedback__ambient[data-wave-phase='launch']:not(:is(.reduced-motion, [data-reduced-motion='true']) *) .island-feedback__rings {
@@ -183,7 +182,7 @@
 }
 @keyframes island-glass-wave-out {
   from { opacity: 0; transform: scale(0); }
-  16%, 63% { opacity: var(--wave-intensity, .32); }
+  16%, 63% { opacity: min(1, calc(var(--wave-intensity, .32) * (1 + 1.8 * var(--island-wave-drive, 0)))); }
   to { opacity: 0; transform: scale(var(--wave-reach, 2.68)); }
 }
 @keyframes island-glass-wave-in {

@@ -77,10 +77,10 @@
 }
 
 .wave-selection-chip {
-  position: absolute;
-  bottom: -32px;
-  left: 50%;
-  display: flex;
+  display: inline-flex;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
   min-height: 28px;
   padding: 0 var(--space-1) 0 var(--space-3);
   align-items: center;
@@ -88,7 +88,6 @@
   border-radius: var(--radius-pill);
   color: var(--accent, #f76100);
   box-shadow: none;
-  transform: translateX(-50%);
   pointer-events: auto;
 }
 
@@ -103,6 +102,7 @@
 
 .wave-selection-chip button {
   display: grid;
+  flex: none;
   width: 22px;
   height: 22px;
   padding: 0;

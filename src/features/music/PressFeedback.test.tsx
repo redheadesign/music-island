@@ -130,20 +130,26 @@ it('uses a recent regular beat from this card and forgets it on pause', () => {
   } finally { effect.dispose() }
 })
 
-it('gently modulates the two live fronts and leaves particle speed unchanged', () => {
+it('brightens and gently accelerates the wave fronts from the first bass sample', () => {
   const layer = document.createElement('span')
+  const rings = document.createElement('span')
+  rings.className = 'island-feedback__rings'
+  layer.append(rings)
   const animation = (animationName: string) => ({ animationName, playbackRate: 1, playState: 'running' })
   const front = animation('island-glass-wave-out'), following = animation('island-glass-wave-out')
   const particle = animation('island-particle-fall')
   const getAnimations = vi.fn(() => [front, following, particle])
-  Object.defineProperty(layer, 'getAnimations', { value: getAnimations })
+  Object.defineProperty(rings, 'getAnimations', { value: getAnimations })
   const effect = createIslandBassEffect(layer)
   const clock = vi.spyOn(performance, 'now')
   for (let sample = 0; sample < 40; sample++) {
     clock.mockReturnValue(sample * 50)
     effect.update(1)
     expect(front.playbackRate).toBeLessThanOrEqual(1.141)
-    if (sample === 0) expect(front.playbackRate).toBeCloseTo(1.030, 3)
+    if (sample === 0) {
+      expect(front.playbackRate).toBeCloseTo(1.0714, 3)
+      expect(Number(rings.style.getPropertyValue('--island-wave-drive'))).toBeGreaterThan(.5)
+    }
   }
   expect(front.playbackRate).toBeCloseTo(1.14, 3)
   expect(following.playbackRate).toBe(front.playbackRate)
@@ -162,6 +168,12 @@ it('gently modulates the two live fronts and leaves particle speed unchanged', (
     effect.update(0)
   }
   expect(replacement.playbackRate).toBe(1)
+  expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
+  layer.dataset.bassGain = '3'
+  clock.mockReturnValue(5800)
+  effect.update(1)
+  expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('1')
   expect(layer.style.getPropertyValue('--island-wave-drive')).toBe('')
   effect.dispose()
+  expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
 })

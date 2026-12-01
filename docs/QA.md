@@ -71,7 +71,7 @@ The same portable installed the two published GigaAM packs through Settings, ver
 - In Appearance drag System volume from the catalog to either player row. Check the same layout with the media player closed.
 - Compare the speaker button with Windows Quick Settings. Click twice to toggle mute and restore the previous level. Hover the button and drag the slider, then change the level in Windows and check that the island follows. Repeat with Tab, arrow keys and Escape.
 - Switch the default output between a speaker and headphones with the slider open. A drag started on the old device must never change the replacement device. Close the island and reopen it to check the new endpoint.
-- In Glass disable and re-enable the background wave. With a connected Direct player, check a bass-heavy passage, pause and resume. Keep the island open while seeking, changing tracks and toggling pause/play. The wave fades on pause, resumes by itself and keeps a steady brightness as bass gently changes its motion. The ordinary top-down particles keep their own cadence.
+- In Glass disable and re-enable the background wave. With a connected Direct player, check a bass-heavy passage, pause and resume. Keep the island open while seeking, changing tracks and toggling pause/play. The rings brighten on bass attacks and return to their base brightness between hits. The wave fades on pause and resumes by itself. The ordinary top-down particles keep their own cadence.
 
 ## Local servers widget
 

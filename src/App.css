@@ -206,6 +206,20 @@
   transition: background calc(var(--motion-unit) * 35) ease;
 }
 
+.island-bottom-rail {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--space-2));
+  left: 50%;
+  width: var(--island-player-width);
+  display: grid;
+  gap: var(--space-2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.island-root:not(.island-root--open) .island-bottom-rail { visibility: hidden; }
+
 /* Update notice under the island card — same width/material language */
 .island-update-rail {
   position: relative;

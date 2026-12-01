@@ -47,9 +47,10 @@ it('applies the editor to the live wave and particles, including zero gain, paus
   try {
     await act(async () => root.render(render(true)))
     const layer = host.querySelector<HTMLElement>('.island-feedback__ambient')!
+    const rings = layer.querySelector<HTMLElement>('.island-feedback__rings')!
     const bass = createIslandBassEffect(layer)
     const front = { animationName: 'island-glass-wave-out', playbackRate: 1, playState: 'running' }
-    Object.defineProperty(layer, 'getAnimations', { value: () => [front] })
+    Object.defineProperty(rings, 'getAnimations', { value: () => [front] })
     bass.update(.8)
     expect(front.playbackRate).toBeGreaterThan(1)
     const wave = await openGroup(host, 'Music wave')
@@ -57,7 +58,7 @@ it('applies the editor to the live wave and particles, including zero gain, paus
     bass.update(.8)
     expect(layer.dataset.bassGain).toBe('0')
     expect(front.playbackRate).toBe(1)
-    expect(layer.style.getPropertyValue('--island-wave-drive')).toBe('')
+    expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
 
     const field = await openGroup(host, 'Falling particles')
     const first = layer.querySelector('.island-particles i')
@@ -71,7 +72,7 @@ it('applies the editor to the live wave and particles, including zero gain, paus
     bass.update(.8)
     expect(layer.dataset.playbackMotion).toBe('paused')
     expect(front.playbackRate).toBe(1)
-    expect(layer.style.getPropertyValue('--island-wave-drive')).toBe('')
+    expect(rings.style.getPropertyValue('--island-wave-drive')).toBe('')
     await act(async () => root.render(render(true)))
     bass.update(.8)
     expect(front.playbackRate).toBeGreaterThan(1)
