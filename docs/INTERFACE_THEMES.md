@@ -20,7 +20,7 @@ Both island themes use the ASCII fox scene in the editor and other preview backg
 
 ## Playback wave
 
-Glass draws two soft wave fronts in artwork colors. Their brightness is independent of the audio level. With Direct Yandex Music connected and process-audio consent enabled, bass attacks gently change the speed and vertical shape. The speed multiplier is capped at 1.14. The response uses separate attack and release smoothing, corrected for elapsed time. [Butterchurn AudioLevels](https://github.com/jberg/butterchurn/blob/fbac2f6bab62fd9c6a50ebbeb29359c5eb05903e/src/audio/audioLevels.js#L75-L109) · [Third-party notice](../THIRD_PARTY_NOTICES.md)
+Glass draws two soft wave fronts in artwork colors. With Direct Yandex Music connected and process-audio consent enabled, bass attacks brighten both fronts and gently change their motion. In Appearance, the playback background has a bass flash brightness slider. At 0% the wave keeps its base animation with no extra light on bass hits. At 50% the added brightness is halved. The default is 100%. The response uses separate attack and release smoothing, corrected for elapsed time. [Butterchurn AudioLevels](https://github.com/jberg/butterchurn/blob/fbac2f6bab62fd9c6a50ebbeb29359c5eb05903e/src/audio/audioLevels.js#L75-L109) · [Third-party notice](../THIRD_PARTY_NOTICES.md)
 
 The player filters stale audio events when tracks change. A lost audio heartbeat triggers a retry while the island stays open. Pause fades the wave and stops capture. System reduced transparency and reduced motion are respected. The falling particles and artwork-colored seek bar are independent of the bass envelope.
 
