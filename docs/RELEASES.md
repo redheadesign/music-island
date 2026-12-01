@@ -2,6 +2,12 @@
 
 Music Island ships as a **portable** `music-island.exe` under GPL-3.0-or-later. That remains the forever distribution model: users download or auto-update the same single file from GitHub Releases. There is no installer requirement.
 
+## 3.3.2 release
+
+Music Island 3.3.2 shipped on December 1, 2026 from commit `a82e317f9721a0040f1419cb262be6f36f979fcc`. The Windows x64 executable is 78,593,024 bytes with SHA-256 `40b6441d43a5a38aae80404d1824009e76448639545cbe04a25632b9c03f0e25`. The Windows runner passed the component, Rust and portable runtime checks and verified the draft assets. The public update endpoint returns 3.3.2, and the downloaded executable matches the runner checksum. [Release](https://github.com/redheadesign/music-island/releases/tag/v3.3.2) · [Windows build](https://github.com/redheadesign/music-island/actions/runs/46644062394) · [Build artifact](https://github.com/redheadesign/music-island/actions/runs/46644062394/artifacts/15486978956) · [Release notes](releases/3.3.2-release-notes.md)
+
+The release owner approved the playback and motion changes on the preceding Windows candidate. The release build changes only version metadata and documentation. The candidate's native hover runs delivered all first clicks, with one cold opening above the 31.25 ms target on each runner. [Candidate](https://github.com/redheadesign/music-island/actions/runs/46628056483) · [Replay](https://github.com/redheadesign/music-island/actions/runs/46634967527)
+
 ## 3.3.1 release
 
 Music Island 3.3.1 shipped on November 29, 2026 from commit `c3d37527007317023c6d54159c697de4476cfef2`. The Windows x64 executable is 78,588,928 bytes with SHA-256 `976227559dd8655e602c23fa5d64dd98b5ddd2c590e169449b0c5d3d91952680`. The Windows runner verified migration of an existing runtime cache. The release owner confirmed dictation worked and the cache shrank to about 75 MB on their Windows profile. The public update endpoint returned 3.3.1 and its checksum matched the tested executable. [Release](https://github.com/redheadesign/music-island/releases/tag/v3.3.1) · [Windows build](https://github.com/redheadesign/music-island/actions/runs/46269364788) · [Build artifact](https://github.com/redheadesign/music-island/actions/runs/46269364788/artifacts/15313588452) · [Release notes](releases/3.3.1-release-notes.md)
