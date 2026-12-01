@@ -235,7 +235,7 @@
     transition: opacity var(--motion-fast) var(--ease-standard);
   }
   .island-root--closing:not(.reduced-motion) .island-hover-zone {
-    transition: opacity 140ms ease-out;
+    transition: opacity calc(var(--motion-unit) * 7) ease-out;
   }
   /* When the first scan takes longer than the transcript can wait, expand its real
      layout row. The same resizing boxes drive the native glass and click regions. */
