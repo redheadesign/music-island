@@ -3,6 +3,7 @@ import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { checkGlassFrost, checkGlassReadingTone, checkIslandWidgetTransmission, checkPlaybackWavePaint, checkRecorderContrast } from './check-glass-frost.mjs'
+import { checkIslandReveal, recordIslandReveal } from './check-island-reveal.mjs'
 
 const criticalStories = [
   'foundations-interfacetheme--third-theme', 'screens-settings--retry-failed-save', 'screens-settings--unreadable-profile',
@@ -34,7 +35,7 @@ const criticalStories = [
   'screens-onboarding--save-error', 'screens-installnotice--running', 'screens-installnotice--open-failed',
   'screens-island--factory-glass', 'screens-island--advanced-glass-surfaces', 'screens-settings--advanced-surface-editor', 'screens-settings--desktop-glass-effect', 'screens-dictation--advanced-capsule-surface', 'screens-dictation--pinned-recorder-preview',
   'screens-island--glass-optical-surface', 'screens-island--glass-control-lenses', 'screens-island--glass-edge-gesture', 'screens-island--glass-reactive-wave', 'screens-island--glass-playback',
-  'screens-island--glass-cool-cover', 'screens-island--glass-without-cover',
+  'screens-island--glass-cool-cover', 'screens-island--glass-without-cover', 'screens-island--glass-widget-reveal', 'screens-island--glass-edge-reduced-motion', 'screens-island--glass-slow-server-reveal',
   'screens-island--glass-background-off', 'screens-island--glass-widget-panels', 'screens-island--factory-glass-widget-panels', 'screens-island--local-servers-actions', 'screens-island--active-wave-with-widgets',
   'organisms-taskbarlayouteditor--glass-catalog', 'screens-bettervoice--signal-route', 'screens-bettervoice--signal-route-narrow',
   'organisms-taskbarplayer--source-unavailable', 'organisms-directconnectiondialog--glass-error-narrow',
@@ -59,12 +60,14 @@ try {
   for (const id of ids) {
     const errors = []
     const page = await browser.newPage({ viewport: { width: 1000, height: 780 } })
+    const traceReveal = id === 'screens-island--glass-widget-reveal' || id === 'screens-island--glass-edge-reduced-motion'
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => {
       if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text())
     })
     try {
       if (!index.entries[id]) throw new Error('Missing story ' + id)
+      if (traceReveal) await recordIslandReveal(page)
       await page.goto(origin + '/iframe.html?id=' + id + '&viewMode=story', { waitUntil: 'domcontentloaded' })
       await page.waitForFunction(() => ['finished', 'errored'].includes(window.__STORYBOOK_PREVIEW__?.currentRender?.phase), undefined, { timeout: 45000 })
       const phase = await page.evaluate(() => window.__STORYBOOK_PREVIEW__.currentRender.phase)
@@ -98,6 +101,10 @@ try {
     } catch (error) {
       errors.push(error.message)
     } finally {
+      if (traceReveal) {
+        await checkIslandReveal(page, id === 'screens-island--glass-edge-reduced-motion', path.join(output, id + '-frames.json'))
+          .catch(error => errors.push(error.message))
+      }
       await page.screenshot({ path: path.join(output, id + '.png'), timeout: 15000 }).catch(error => errors.push(error.message))
       await page.close()
     }

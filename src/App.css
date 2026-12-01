@@ -218,7 +218,51 @@
   pointer-events: none;
 }
 
-.island-root:not(.island-root--open) .island-bottom-rail { visibility: hidden; }
+.island-widget-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.island-root--closing .island-hover-zone { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The physical click targets and glass masks occupy their final rectangles from the first frame. */
+  .island-root:not(.reduced-motion) .island-expanded-layer[data-input-pending] .island-hover-zone { opacity: .18; }
+  .island-root--open:not(.reduced-motion) .island-hover-zone {
+    transition: opacity var(--motion-normal) var(--ease-standard);
+  }
+  .island-root--open:not(.reduced-motion) .island-widget-stack {
+    transition: opacity var(--motion-fast) var(--ease-standard);
+  }
+  .island-root--closing:not(.reduced-motion) .island-hover-zone {
+    transition: opacity 140ms ease-out;
+  }
+  /* When the first scan takes longer than the transcript can wait, expand its real
+     layout row. The same resizing boxes drive the native glass and click regions. */
+  .island-root:not(.reduced-motion) .island-widget-stack:has(> [data-late]) { gap: 0; }
+  .island-root:not(.reduced-motion) .island-server-slot[data-late] {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--motion-normal) var(--ease-standard),
+      margin-block-end var(--motion-normal) var(--ease-standard), opacity var(--motion-fast) ease-out;
+  }
+  .island-root:not(.reduced-motion) .island-server-slot[data-late]:not(:last-child) { margin-block-end: var(--space-2); }
+  .island-root:not(.reduced-motion) .island-server-slot[data-late] > .island-local-servers {
+    min-height: 0;
+    overflow: clip;
+    transition: padding-block var(--motion-normal) var(--ease-standard);
+  }
+  @starting-style {
+    .island-root--open:not(.reduced-motion) .island-hover-zone { opacity: .18; }
+    .island-root--open:not(.reduced-motion) .island-widget-stack { opacity: .32; }
+    .island-root:not(.reduced-motion) .island-server-slot[data-late] {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    .island-root:not(.reduced-motion) .island-server-slot[data-late]:not(:last-child) { margin-block-end: 0; }
+    .island-root:not(.reduced-motion) .island-server-slot[data-late] > .island-local-servers { padding-block: 0; }
+  }
+}
 
 /* Update notice under the island card — same width/material language */
 .island-update-rail {

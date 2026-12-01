@@ -14,8 +14,8 @@ describe('local servers polling', () => {
   let root: Root
   let current: LocalServersController
 
-  function Harness({ enabled }: { enabled: boolean }) {
-    current = useLocalServersController(enabled)
+  function Harness({ enabled, polling = enabled }: { enabled: boolean; polling?: boolean }) {
+    current = useLocalServersController(enabled, polling)
     return null
   }
 
@@ -69,5 +69,27 @@ describe('local servers polling', () => {
       ['stop_local_server', { id: otherProcess.id }],
     ])
     expect(current.servers).toEqual([otherProcess])
+  })
+
+  it('distinguishes an unknown list from an empty scan and reuses a recent scan across a short close', async () => {
+    let finish!: (rows: LocalServer[]) => void
+    vi.mocked(invoke).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    await act(() => root.render(<Harness enabled />))
+    expect(current.initialScanPending).toBe(true)
+    await act(() => finish([server]))
+    await act(() => root.render(<Harness enabled polling={false} />))
+    await act(() => root.render(<Harness enabled />))
+    expect(current.initialScanPending).toBe(false)
+    expect(current.servers).toEqual([server])
+    await act(() => finish([]))
+    expect(current.initialScanPending).toBe(false)
+    expect(current.servers).toEqual([])
+    await act(() => root.render(<Harness enabled polling={false} />))
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000) })
+    expect(invoke).toHaveBeenCalledTimes(2)
+    await act(() => root.render(<Harness enabled />))
+    expect(current.initialScanPending).toBe(true)
+    await act(() => finish([]))
+    expect(current.initialScanPending).toBe(false)
   })
 })

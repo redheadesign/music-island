@@ -8,7 +8,7 @@ import { createIslandBassEffect } from '../../shared/ui/islandBassEffect'
 import { IslandActionButton } from '../../shared/ui/IslandActionButton'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from 'framer-motion'
 import { useLatestDictationMessage, useLocalServersController, useNativeBackdrop, usePlaybackBass, type IslandAppState, type LatestDictationMessageController, type LocalServersController, type UsageController } from '../../app/useIslandApp'
 import { islandArrangement, getIslandLayout, inlineActionsWidth } from '../../shared/lib/islandLayout'
 import {
@@ -161,7 +161,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   const transitionRef = useRef(transition)
   const windowPhase = transition.phase
   const expandedVisible = windowPhase === 'open'
-  const expandedMounted = expandedVisible || windowPhase === 'opening'
+  const expandedMounted = windowPhase !== 'collapsed'
   const [edgeContact, setEdgeContact] = useState(false)
   const hasSession = media?.hasSession === true
   const reducedTransparency = useSystemReducedTransparency()
@@ -201,9 +201,21 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     media ? `${media.generation ?? 0}:${progressTrackKey(media)}` : '',
   )
   const localServersEnabled = islandLayout.zones.bottom.includes('localServers')
-  const discoveredServers = useLocalServersController(localServersEnabled && expandedVisible && !localServers)
+  const discoveredServers = useLocalServersController(localServersEnabled && !localServers, windowPhase === 'opening' || expandedVisible)
   const localServersController = localServers ?? discoveredServers
-  const showLocalServers = expandedVisible && localServersEnabled && localServersController.servers.length > 0
+  const showLocalServers = expandedMounted && localServersEnabled && localServersController.servers.length > 0
+  const waitingForServers = localServersEnabled && localServersController.initialScanPending === true
+  const [slowServerScan, setSlowServerScan] = useState(false)
+  useEffect(() => {
+    if (!expandedMounted || !localServersEnabled) {
+      setSlowServerScan(false)
+      return
+    }
+    if (!waitingForServers) return
+    // A slow Windows listener enumeration must not hold back a ready transcript indefinitely.
+    const timer = window.setTimeout(() => setSlowServerScan(true), 500)
+    return () => window.clearTimeout(timer)
+  }, [expandedMounted, localServersEnabled, waitingForServers])
   const activeWave = waveContext?.active
   const bottomRailRef = useRef<HTMLDivElement>(null)
   const localServersRef = useRef<HTMLElement | null>(null)
@@ -214,7 +226,9 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     try { return latestDictation ? null : localStorage.getItem(DISMISSED_DICTATION_KEY) } catch { return null }
   })
   const messageKey = message ? `${message.timestamp}:${message.id}` : null
-  const showLatestMessage = expandedVisible && latestAllowed && Boolean(messageKey && messageKey !== dismissedMessage && message?.text.trim())
+  // On a cold scan, reveal the transcript in its final row together with the servers above it.
+  const showLatestMessage = expandedMounted && latestAllowed && (!waitingForServers || slowServerScan)
+    && Boolean(messageKey && messageKey !== dismissedMessage && message?.text.trim())
   const latestMessageRef = useRef<HTMLElement | null>(null)
   const setWindowPhase = useCallback((phase: OverlayWindowPhase, expected?: number) => {
     const next = transitionOverlay(transitionRef.current, phase, expected)
@@ -223,7 +237,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     setTransition(next)
     return next
   }, [])
-  const [, setIsHoveringIsland] = useState(false)
   const [hoverCoachActive, setHoverCoachActive] = useState(false)
   const [peekProgress, setPeekProgress] = useState(0)
   const [peekX, setPeekX] = useState(110)
@@ -391,7 +404,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   }, [estimatedBounds, mode, setMode, windowPhase, setWindowPhase])
 
   useEffect(() => {
-    if ((!showLocalServers && !showLatestMessage) || !isTauriRuntime()) return
+    if (!expandedVisible || (!showLocalServers && !showLatestMessage) || !isTauriRuntime()) return
     const observer = new ResizeObserver(publishWidgetRegions)
     for (const panel of [bottomRailRef.current, localServersRef.current, latestMessageRef.current]) {
       if (panel) observer.observe(panel)
@@ -404,7 +417,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       window.removeEventListener('resize', publishWidgetRegions)
       void setOverlayWidgetRegions({ localServers: null, latestMessage: null }).catch(() => undefined)
     }
-  }, [showLocalServers, showLatestMessage, messageKey, config.layout.scale, publishWidgetRegions])
+  }, [expandedVisible, showLocalServers, showLatestMessage, messageKey, config.layout.scale, publishWidgetRegions])
 
   // Native keep-alive band must cover Settings/Pin in *physical* px (DPR-aware).
   // 1.3.21 only hugged height in CSS px — on 125%/150% the band was too narrow and mid-path closed.
@@ -548,7 +561,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
         }
         return
       }
-      setIsHoveringIsland(true)
     }
 
     let cleanup: () => void = () => undefined
@@ -580,7 +592,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       stripArmedRef.current = true
       setMode(media?.hasSession ? 'compact' : 'no-session')
       setWindowPhase('collapsed', generation)
-    }, transition.phase === 'opening' ? 1500 : reducedMotion ? 0 : 280)
+    }, transition.phase === 'opening' ? 1500 : reducedMotion ? 0 : 140)
     return () => window.clearTimeout(timer)
   }, [transition, reducedMotion, media?.hasSession, setMode, setWindowPhase])
 
@@ -595,7 +607,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       openedAtRef.current = performance.now()
       revealHoldUntilRef.current = openedAtRef.current + 3000
 
-      setWindowPhase('opening')
+      if (windowPhaseRef.current !== 'open') setWindowPhase('opening')
     }).then((unlisten) => { if (active) cleanup = unlisten; else unlisten() }).catch(() => undefined)
     return () => { active = false; cleanup() }
   }, [setWindowPhase])
@@ -701,7 +713,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     stripArmedRef.current = false
     resetPeekVisuals()
 
-    setIsHoveringIsland(false)
     setWindowPhase('collapsed')
   }
 
@@ -898,13 +909,11 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     closeTimerRef.current = deferOverlayClose(performance.now(), openedAtRef.current, revealHoldUntilRef.current, () => scheduleCloseRef.current())
     if (closeTimerRef.current !== null) return
 
-    setIsHoveringIsland(false)
     setWindowPhase('closing')
 
   }
 
   const handleExpandedHoverEnter = () => {
-    setIsHoveringIsland(true)
     clearCloseTimer()
     if (windowPhase === 'closing') {
       setWindowPhase('open')
@@ -975,14 +984,14 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
         <div
           className={[
             'island-top-chrome',
-            expandedMounted ? 'island-top-chrome--opening' : '',
+            expandedVisible ? 'island-top-chrome--opening' : '',
           ].join(' ')}
           inert={expandedMounted || undefined}
         >
           <div
             className={[
               'edge-trigger',
-              windowPhase === 'collapsed' && peekProgress > 0.001 ? 'edge-trigger--peeking' : '',
+              (windowPhase === 'collapsed' && peekProgress > 0.001) || (windowPhase === 'opening' && chromePeek.progress > 0.001) ? 'edge-trigger--peeking' : '',
             ].join(' ')}
             data-pointer-fallback={!isTauriRuntime() || undefined}
             style={
@@ -1002,23 +1011,13 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
         </div>
       ) : null}
 
-      <AnimatePresence>
         {expandedMounted ? (
-          <div className="island-expanded-layer" data-input-pending={!expandedVisible || undefined} inert={!expandedVisible || undefined}>
-            <motion.div
+          <div className="island-expanded-layer" data-input-pending={windowPhase === 'opening' || undefined} inert={windowPhase === 'opening' || undefined}>
+            <div
               ref={hoverZoneRef}
               className="island-hover-zone"
-              key="island-expanded"
               onPointerEnter={handleExpandedHoverEnter}
               onPointerLeave={handleExpandedHoverLeave}
-              initial={reducedMotion ? false : { opacity: 0.12, y: -18 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              onAnimationComplete={publishWidgetRegions}
-              transition={{
-                duration: reducedMotion ? 0 : 0.26,
-                ease: [0.22, 1, 0.36, 1],
-              }}
             >
             <div className="island-scale-layer">
             <IslandFeedback
@@ -1042,7 +1041,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
                 showArtwork={config.layout.showArtwork}
                 showTitle={config.layout.showTitle}
                 showArtist={config.layout.showArtist}
-                showProgress={config.layout.showProgress && (windowPhase === 'open' || windowPhase === 'opening')}
+                showProgress={config.layout.showProgress}
                 showSource={config.layout.showSource}
                 showPreviousNext={config.layout.showPreviousNext}
                 locale={config.appearance.locale}
@@ -1084,8 +1083,12 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
                 {activeWave ? (
                   <ActiveSelectionChip selection={activeWave} onClear={() => void clearWaveSelection()} />
                 ) : null}
-                {localServersPanel}
-                {latestMessagePanel}
+                {localServersPanel || latestMessagePanel ? (
+                  <div className="island-widget-stack">
+                    {localServersPanel ? <div className="island-server-slot" data-late={slowServerScan || undefined}>{localServersPanel}</div> : null}
+                    {latestMessagePanel}
+                  </div>
+                ) : null}
               </div>
             ) : null}
             </div>
@@ -1132,10 +1135,9 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
                 }}
               /> : <DictationMicrophone key={action} enabled={config.plugins.enabled.includes('dictation')} locale={locale} />)}
             </header>
-            </motion.div>
+            </div>
           </div>
         ) : null}
-      </AnimatePresence>
       </div>
     </main>
   )

@@ -54,7 +54,7 @@ function IslandPreview({
   longTrack?: boolean
   assistantLimits?: boolean
   claudeLimits?: boolean
-  localServersMode?: 'expanded' | 'collapsed' | 'empty' | 'stoppable'
+  localServersMode?: 'expanded' | 'collapsed' | 'empty' | 'stoppable' | 'delayed'
   localServersWidgetScale?: number
   latestMessageMode?: 'expanded' | 'collapsed'
   interfaceTheme?: InterfaceThemeId
@@ -73,6 +73,13 @@ function IslandPreview({
     if (localServersMode === 'stoppable') return demoLocalServers.map((server) => ({ ...server, canStop: true }))
     return demoLocalServers
   })
+  const [initialScanPending, setInitialScanPending] = useState(localServersMode === 'delayed')
+  useEffect(() => {
+    if (localServersMode !== 'delayed') return
+    const complete = () => setInitialScanPending(false)
+    delayedServerScan.addEventListener('complete', complete)
+    return () => delayedServerScan.removeEventListener('complete', complete)
+  }, [localServersMode])
   const usage = useUsageController(assistantLimits || claudeLimits)
   const connectUsage = usage.connect
   useEffect(() => { if (assistantLimits) void connectUsage('codex') }, [assistantLimits, connectUsage])
@@ -165,7 +172,8 @@ function IslandPreview({
     }),
   }
   return <OverlayShell app={app} usage={usage} latestDictation={latestMessageMode ? { message: demoDictationMessage, copy: copyHistoryMessage } : undefined} localServers={localServersMode ? {
-    servers: localServers,
+    initialScanPending,
+    servers: initialScanPending ? [] : localServers,
     open: openLocalServer,
     stop: async (server) => {
       stopLocalServer(server)
@@ -178,6 +186,7 @@ function IslandPreview({
     },
   } : undefined} />
 }
+const delayedServerScan = new EventTarget()
 const demoLocalServers: LocalServer[] = [
   { id: 'vite-5173', pid: 12684, processName: 'node.exe', host: '127.0.0.1', port: 5173, canStop: true },
   { id: 'vite-4173', pid: 12684, processName: 'node.exe', host: '127.0.0.1', port: 4173, canStop: true },
@@ -655,6 +664,43 @@ export const GlassEdgeGesture: StoryObj<typeof meta> = {
 export const GlassEdgeReducedMotion: StoryObj<typeof meta> = {
   ...GlassEdgeGesture, name: 'Стекло · верхняя кромка без движения', args: { startCollapsed: true, reducedMotion: true },
 }
+export const GlassWidgetReveal: StoryObj<typeof meta> = {
+  ...GlassEdgeGesture,
+  name: 'Раскрытие островка · виджеты после первого сканирования',
+  args: { startCollapsed: true, localServersMode: 'delayed', latestMessageMode: 'expanded', activeWave: true },
+  parameters: { workshop: { width: 850, height: 640 } },
+  play: async (context) => {
+    // The first player click completes while native discovery is still outstanding.
+    await GlassEdgeGesture.play!(context)
+    const { canvasElement } = context
+    const card = canvasElement.querySelector('.island-card')!
+    const settings = within(canvasElement).getByRole('button', { name: 'Open settings' })
+    const before = settings.getBoundingClientRect()
+    await expect(canvasElement.querySelector('.wave-selection-chip')).toBeVisible()
+    await expect(canvasElement.querySelector('.island-latest-dictation')).toBeNull()
+    delayedServerScan.dispatchEvent(new Event('complete'))
+    const latest = await within(canvasElement).findByRole('region', { name: /Последняя запись|Latest transcript/ })
+    const servers = canvasElement.querySelector('.island-local-servers')!
+    await expect(servers.getBoundingClientRect().top).toBeGreaterThan(card.getBoundingClientRect().bottom)
+    await expect(latest.getBoundingClientRect().top).toBeGreaterThan(servers.getBoundingClientRect().bottom)
+    await expect(settings.getBoundingClientRect().top).toBeCloseTo(before.top, 1)
+  },
+}
+export const GlassSlowServerReveal: StoryObj<typeof meta> = {
+  ...GlassWidgetReveal,
+  name: 'Раскрытие островка · медленный ответ локальных серверов',
+  play: async (context) => {
+    await GlassEdgeGesture.play!(context)
+    const canvas = within(context.canvasElement)
+    const latest = await canvas.findByRole('region', { name: /Последняя запись|Latest transcript/ }, { timeout: 3000 })
+    const before = latest.getBoundingClientRect().top
+    delayedServerScan.dispatchEvent(new Event('complete'))
+    const servers = await canvas.findByRole('region', { name: /Локальные серверы|Local servers/ })
+    await expect(servers.parentElement).toHaveAttribute('data-late')
+    await waitFor(() => expect(latest.getBoundingClientRect().top).toBeGreaterThan(before + 32))
+    await waitFor(() => expect(latest.getBoundingClientRect().top).toBeGreaterThan(servers.getBoundingClientRect().bottom))
+  },
+}
 export const GlassReducedMotion: StoryObj<typeof meta> = {
   ...Glass, name: 'Стекло · фон без движения', args: { reducedMotion: true },
   play: async ({ canvasElement }) => {
@@ -898,8 +944,7 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
   play: async (context) => {
     await LatestDictationExpanded.play!(context)
     const { canvasElement } = context
-    // The three widgets mount inside the animated drawer. Native data can
-    // already be present in the first render, while its opacity is still zero.
+    // Measure the settled glass material once the entry fade finishes.
     const drawer = canvasElement.querySelector<HTMLElement>('.island-hover-zone')!
     const deadline = performance.now() + 4000
     while (getComputedStyle(drawer).opacity !== '1' && performance.now() < deadline) {

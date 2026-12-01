@@ -72,6 +72,7 @@ The same portable installed the two published GigaAM packs through Settings, ver
 - Compare the speaker button with Windows Quick Settings. Click twice to toggle mute and restore the previous level. Hover the button and drag the slider, then change the level in Windows and check that the island follows. Repeat with Tab, arrow keys and Escape.
 - Switch the default output between a speaker and headphones with the slider open. A drag started on the old device must never change the replacement device. Close the island and reopen it to check the new endpoint.
 - In Glass disable and re-enable the background wave. With a connected Direct player, check a bass-heavy passage, pause and resume. Keep the island open while seeking, changing tracks and toggling pause/play. The rings brighten on bass attacks and return to their base brightness between hits. The wave fades on pause and resumes by itself. The ordinary top-down particles keep their own cadence.
+- Replay the same passage with bass flash brightness at 0%, 50% and 100%. At zero, the rings keep their base intensity through each beat. Check that the middle setting gives a smaller brightness change than the maximum and that the chosen value persists after reopening Settings.
 
 ## Local servers widget
 
@@ -81,6 +82,7 @@ The same portable installed the two published GigaAM packs through Settings, ver
 - Start two disposable servers. Check that **Stop all** appears, cancel once, then confirm and check that both rows disappear. With one server, the bulk action is hidden.
 - Restart the server and move the widget back to the external tray in Appearance, with the pointer or keyboard. The server stays running and the preference stays off after relaunch.
 - Check that the collapsed strip still responds to its opening gesture. Click on the desktop beside the widget and verify that the overlay passes the click through. Repeat on a secondary monitor with a different DPI.
+- Enable the latest transcript alongside servers and open the island from the top edge. Watch the transcript during the first server scan and on the next opening. Check for a single entrance and for sudden jumps when rows arrive. Click Settings during the opening and repeat with reduced motion enabled.
 
 ## Latest dictation on the island
 
