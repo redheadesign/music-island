@@ -73,7 +73,7 @@ import { AppLogo } from '../../shared/ui/AppLogo'
 import './settings.css'
 export { IslandPreview as AppearancePreview } from './IslandPreview'
 
-const APP_VERSION = '3.3.1'
+const APP_VERSION = '3.3.2'
 
 interface SettingsPanelProps {
   usage?: UsageController

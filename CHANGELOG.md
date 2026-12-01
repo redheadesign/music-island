@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.2 — 2026-12-01
+
+- The active My Wave selection takes its own row above Local servers and the latest transcript.
+- The Glass playback background brightens with bass when Direct Yandex Music is connected and process audio is enabled. Set **Bass flash brightness** to 0% to keep the wave without the flashes.
+- The island fades in once it can accept clicks. Local servers and the latest transcript appear together when the scan is ready. A late server row expands smoothly, and the island respects reduced motion.
+
 ## 3.3.1 — 2026-11-29
 
 - Dictation frees disk space by removing unused copies of its bundled engine after the current engine loads successfully.
