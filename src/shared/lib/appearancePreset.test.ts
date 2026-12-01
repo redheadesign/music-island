@@ -17,7 +17,7 @@ it('exports one deterministic visual preset with active and inherited settings f
   const styled = withUiPrefs(config, {
     developerMode: false, glassAdvancedEnabled: false,
     glassMaterial: { frost: 0 }, advancedGlass: { transport: { bend: 0, background: '#AB12CD' } },
-    interfacePalette: 'ocean', playbackWaveEnabled: false, islandShader: { particleCount: 0, waveColor: '#abcdef' },
+    interfacePalette: 'ocean', playbackWaveEnabled: false, islandShader: { particleCount: 0, waveColor: '#abcdef', bassFlashBrightness: 0 },
     dictationAppearance: { theme: 'wave', palette: 'white', chromatic: false, materialTheme: 'glass', shaderTuning: { speed: 0 } },
   })
   const json = serializeAppearancePreset(styled)
@@ -27,7 +27,8 @@ it('exports one deterministic visual preset with active and inherited settings f
   expect(preset).toMatchObject({
     format: 'music-island.appearance', version: 1,
     island: { palette: 'ocean', colors: { customAccent: '#ffee99' }, glass: { frost: 0 },
-      shaders: { playbackWaveEnabled: false, overrides: { particleCount: 0 }, effective: { waveSpeed: 1, particleCount: 0 } } },
+      shaders: { playbackWaveEnabled: false, overrides: { particleCount: 0, bassFlashBrightness: 0 },
+        effective: { waveSpeed: 1, particleCount: 0, bassFlashBrightness: 0 } } },
     surfaces: { overrides: { transport: { bend: 0, background: '#ab12cd' } },
       effective: { body: { frost: 0 }, transport: { bend: 0, background: '#ab12cd' }, progressFill: { brightness: 100 } } },
     dictation: { material: 'glass', effectiveGlass: { frost: 85 }, shaders: { overrides: { speed: 0 }, effective: { speed: 0, lightIntensity: 28 } } },
@@ -41,7 +42,7 @@ it('exports one deterministic visual preset with active and inherited settings f
 it('distinguishes automatic colors and inherited capsule glass from explicit settings', () => {
   const preset = JSON.parse(serializeAppearancePreset(withUiPrefs(config, { glassMaterial: { frost: 22 } })))
   expect(preset.dictation).toMatchObject({ material: 'follow-island', glassOverride: null, effectiveGlass: { frost: 22 } })
-  expect(preset.island.shaders).toMatchObject({ overrides: {}, effective: { waveColor: null, particleColor: null } })
+  expect(preset.island.shaders).toMatchObject({ overrides: {}, effective: { waveColor: null, particleColor: null, bassFlashBrightness: 100 } })
   const invalid = { waveIntensity: '#ffffff', particleCount: -90, waveColor: 22, particleColor: 'url(private)' }
   expect(shaderOverrides(invalid, normalizeIslandShader(invalid))).toEqual({ particleCount: 0 })
 })

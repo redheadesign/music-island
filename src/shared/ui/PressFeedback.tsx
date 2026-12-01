@@ -135,6 +135,7 @@ export function IslandFeedback({ children, className = '', glassOptic = false, o
               '--island-wave-duration': `calc(var(--motion-unit) * ${210 / shader.waveSpeed})`,
               '--wave-softness': `${shader.waveBlur}px`, '--wave-reach': shader.waveReach,
               '--wave-intensity': shader.waveIntensity / 100, '--particle-brightness': shader.particleBrightness / 100,
+              '--wave-flash-brightness': shader.bassFlashBrightness / 100,
               '--particle-speed': shader.particleSpeed, '--particle-scale': shader.particleSize,
               '--particle-distance': shader.particleFall,
               ...(shader.waveColor && { '--island-wave-crest': `color-mix(in srgb, ${shader.waveColor} 50%, transparent)`,

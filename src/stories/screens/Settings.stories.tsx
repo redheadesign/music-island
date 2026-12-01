@@ -239,21 +239,53 @@ export const MaterialAtMinimumSize: Story = {
   },
 }
 export const GlassPlaybackBackground: Story = {
-  ...Glass, name: 'Стекло · отключение и включение фона',
+  ...Glass, name: 'Стекло · фон и яркость вспышек на басах',
+  parameters: { factoryAppearance: true },
   globals: { interfaceTheme: 'glass', locale: 'ru' },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const toggle = canvas.getByRole('switch', { name: 'Фон при воспроизведении' })
+    const brightness = canvas.getByRole('slider', { name: 'Яркость вспышек на басах' })
     await expect(toggle).toBeChecked()
+    await expect(brightness).toHaveValue('100')
     const previewWave = () => canvasElement.querySelector('.island-preview__body [data-playback-wave]')
     await expect(previewWave()).toBeInTheDocument()
     await userEvent.click(toggle)
     await expect(toggle).not.toBeChecked()
     await waitFor(() => expect(previewWave()).toBeNull())
     await expect(canvasElement.querySelector('.island-preview__body .island-particles')).toBeInTheDocument()
+    await fireEvent.change(brightness, { target: { value: '0' } })
     await userEvent.click(toggle)
     await expect(toggle).toBeChecked()
+    await expect(brightness).toHaveValue('0')
     await waitFor(() => expect(previewWave()).toBeInTheDocument())
+    const layer = previewWave()!
+    const rings = layer.querySelector<HTMLElement>('.island-feedback__rings')!
+    const base = Number(getComputedStyle(layer).getPropertyValue('--wave-intensity'))
+    const peak = Math.min(1, base * 2.8)
+    if (!matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)').matches) {
+      rings.style.setProperty('--island-wave-drive', '1')
+      try {
+        for (const percent of [0, 100, 50]) {
+          await fireEvent.change(brightness, { target: { value: String(percent) } })
+          await waitFor(() => {
+            const waves = rings.getAnimations({ subtree: true }).filter(
+              animation => animation instanceof CSSAnimation && animation.animationName === 'island-glass-wave-out',
+            )
+            expect(waves).toHaveLength(2)
+            for (const animation of waves) {
+              const frames = (animation.effect as KeyframeEffect).getKeyframes()
+              expect(Math.max(...frames.map(frame => Number(frame.opacity)))).toBeCloseTo(base + (peak - base) * percent / 100)
+            }
+          })
+        }
+      } finally { rings.style.removeProperty('--island-wave-drive') }
+      await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+        plugins: expect.objectContaining({ settings: expect.objectContaining({
+          ui: expect.objectContaining({ playbackWaveEnabled: true, islandShader: expect.objectContaining({ bassFlashBrightness: 50 }) }),
+        }) }),
+      })))
+    }
   },
 }
 export const GlassMaterialTuning: Story = {

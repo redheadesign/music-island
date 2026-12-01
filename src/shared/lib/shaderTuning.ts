@@ -9,7 +9,7 @@ export const dictationShaderDials = {
 
 export const islandShaderDials = {
   waveSpeed: [.25, 3, .05, 1], waveIntensity: [0, 100, 1, 32], waveBlur: [0, 16, .25, 4],
-  waveReach: [1, 4, .01, 2.68], bassGain: [0, 3, .05, 1],
+  waveReach: [1, 4, .01, 2.68], bassGain: [0, 3, .05, 1], bassFlashBrightness: [0, 100, 1, 100],
   particleCount: [0, 24, 1, 9], particleSpeed: [.25, 3, .05, 1],
   particleSize: [.25, 3, .05, 1], particleFall: [.25, 3, .05, 1], particleBrightness: [0, 100, 1, 65],
   foxSpeed: [0, 3, .05, 1], foxOpacity: [0, 100, 1, 100],

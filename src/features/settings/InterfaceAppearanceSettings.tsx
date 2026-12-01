@@ -1,12 +1,15 @@
+import { useId } from 'react'
 import { createTranslator } from '../../shared/i18n/messages'
 import { getGlassMaterial, normalizeGlassMaterial } from '../../shared/lib/glassMaterial'
 import defaultAppearance from '../../shared/lib/defaultAppearance.json'
 import { GLASS_NUMERIC_RANGES, normalizeAdvancedGlass } from '../../shared/lib/advancedGlass'
 import { getInterfaceThemeDefinition, INTERFACE_THEME_IDS, INTERFACE_THEMES } from '../../shared/lib/interfaceTheme'
+import { normalizeIslandShader } from '../../shared/lib/shaderTuning'
 import type { AppConfig, Locale } from '../../shared/lib/types'
 import { getInterfaceTheme, getPlaybackWaveEnabled, getUiPrefs, withUiPrefs } from '../../shared/lib/uiPrefs'
 import { AppearanceChoices } from './AppearanceChoices'
 import { Switch } from '../../shared/ui/SettingsControls'
+import { RangeSlider } from '../../shared/ui/RangeSlider'
 import { GlassMaterialSettings } from './GlassMaterialSettings'
 import { AdvancedGlassEditor } from './AdvancedGlassEditor'
 
@@ -61,12 +64,31 @@ export function InterfaceThemeSettings({ config, locale, onChange }: AppearanceP
 }
 
 export function PlaybackBackgroundSetting({ config, locale, onChange }: AppearanceProps) {
+  const sliderId = useId()
   const t = createTranslator(locale)
   if (!getInterfaceThemeDefinition(getInterfaceTheme(config)).playbackWave) return null
-  return <Switch
-    label={t('settings.playbackWave')}
-    hint={t('settings.playbackWaveHint')}
-    checked={getPlaybackWaveEnabled(config)}
-    onChange={playbackWaveEnabled => onChange(withUiPrefs(config, { playbackWaveEnabled }))}
-  />
+  const shader = getUiPrefs(config).islandShader
+  const { bassFlashBrightness } = normalizeIslandShader(shader)
+  const percent = (bassFlashBrightness / 100).toLocaleString(locale, { style: 'percent' })
+  return <>
+    <Switch
+      label={t('settings.playbackWave')}
+      hint={t('settings.playbackWaveHint')}
+      checked={getPlaybackWaveEnabled(config)}
+      onChange={playbackWaveEnabled => onChange(withUiPrefs(config, { playbackWaveEnabled }))}
+    />
+    <div className="settings-control-row">
+      <span>
+        <strong><label htmlFor={sliderId}>{t('settings.bassFlashBrightness')}</label></strong>
+        <small id={sliderId + '-hint'}>{t('settings.bassFlashHint')}</small>
+      </span>
+      <div className="range-control">
+        <RangeSlider id={sliderId} aria-describedby={sliderId + '-hint'} aria-valuetext={percent}
+          value={bassFlashBrightness} onChange={event => onChange(withUiPrefs(config, {
+            islandShader: { ...shader, bassFlashBrightness: event.currentTarget.valueAsNumber },
+          }))} />
+        <output htmlFor={sliderId} aria-hidden="true">{percent}</output>
+      </div>
+    </div>
+  </>
 }

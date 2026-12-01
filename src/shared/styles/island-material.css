@@ -147,6 +147,10 @@
   }
   .island-feedback__rings::before { --ring-phase: -.24; }
   .island-feedback__rings::after { --ring-phase: -.74; }
+  .island-feedback__rings {
+    --wave-base: var(--wave-intensity, .32);
+    --bass-flash: min(1 - var(--wave-base), 1.8 * var(--wave-base) * var(--island-wave-drive, 0));
+  }
   :is(.island-feedback__rings, .island-feedback__launch)::after {
     --ring-feedback-offset: var(--ring-stagger);
   }
@@ -182,7 +186,7 @@
 }
 @keyframes island-glass-wave-out {
   from { opacity: 0; transform: scale(0); }
-  16%, 63% { opacity: min(1, calc(var(--wave-intensity, .32) * (1 + 1.8 * var(--island-wave-drive, 0)))); }
+  16%, 63% { opacity: calc(var(--wave-base) + var(--wave-flash-brightness, 1) * var(--bass-flash)); }
   to { opacity: 0; transform: scale(var(--wave-reach, 2.68)); }
 }
 @keyframes island-glass-wave-in {
