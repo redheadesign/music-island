@@ -44,6 +44,7 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
     if (changed.transparency === undefined) {
       if (usesIslandPlate(group)) weight = 'calc(100% - var(--island-plate-transmission) * 100%)'
       if (group === 'buttons') weight = 'var(--island-button-pigment-weight)'
+      if (group === 'progressTrack') weight = 'var(--island-track-pigment-weight)'
     }
     const fill = `color-mix(in srgb, ${pigment} ${weight}, transparent)`
     if (group === 'transport') declarations.push(`--island-transport-fill:${fill}`)
@@ -85,17 +86,19 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
 
 // The editor, onboarding and native recorder can coexist in one document.
 // Scope the stylesheet and SVG fragment IDs to their owning instance.
-export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined, base: GlassMaterial, recorder = false, lens?: Partial<DesktopLens> | false) {
+// A numeric sampling scale is used only by the miniature layout editor.
+// The live island and recorder always use the full optical field.
+export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined, base: GlassMaterial, recorder = false, lens?: Partial<DesktopLens> | false, sampling: 'full' | 'flat' | number = 'full') {
   const scopeId = useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const { transparency, frost, parallax, highlight, edge } = base
   const { bend, dispersion, depth } = lens === false ? { bend: 0, dispersion: 0, depth: 0 } : normalizeDesktopLens(lens)
-  const fitOuter = raw !== null && !recorder && bend > 0
+  const fitOuter = sampling !== 'flat' && raw !== null && !recorder && bend > 0
   useLayoutEffect(() => {
     if (!fitOuter || typeof ResizeObserver === 'undefined') return
     const scope = document.querySelector<HTMLElement>('[data-glass-scope="' + scopeId + '"]')
     const field = scope?.querySelector<SVGFilterElement>('filter[id="glass-optics-' + scopeId + '-0"]')
     if (scope && field && !scope.hasAttribute('data-native-backdrop')) return fitGlassBezel(scope, field, bend)
-  }, [scopeId, fitOuter, bend, dispersion, depth])
+  }, [scopeId, fitOuter, bend, dispersion, depth, sampling])
   return useMemo(() => {
     const material = { transparency, frost, parallax, highlight, edge }
     const settings = normalizeAdvancedGlass(raw)
@@ -115,10 +118,17 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
     const rules: string[] = []
     // Share a single normal field across the outer plate and its widgets.
     // Chromium samples each silhouette separately; DWM owns the native ones.
-    function refractionFor(bend: number, dispersion: number, compact = false, outer = false) {
-      if (!bend && !splitsGlassChannels(dispersion, compact)) return 'saturate(1)'
-      const key = [bend, dispersion, compact, outer].join('/')
-      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion, depth, compact, outer })
+    function refractionFor(bend: number, dispersion: number, compact = false, outer = false, controlWidth = 0) {
+      if (sampling === 'flat') return 'saturate(1)'
+      // Twelve pixels is the design ray's full chromatic spread. Preserve the
+      // central ray on the plate and all external widgets at every size. Only a
+      // nested control whose entire edge shift is subpixel can skip that ray.
+      const spread = typeof sampling === 'number' && 12 * dispersion * sampling < 1 ? 0 : dispersion
+      const compactShift = typeof sampling === 'number' && controlWidth > 0
+        && .5 * bend * (15 / .45) * controlWidth / (compact ? 120 : 480) * sampling <= 1
+      if ((!bend || compactShift) && !splitsGlassChannels(spread, compact)) return 'saturate(1)'
+      const key = [bend, spread, compact, outer].join('/')
+      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion: spread, depth, compact, outer })
       return 'url("#' + filters.get(key)!.id + '")'
     }
     rules.push(root + ':not([data-native-backdrop]){--glass-region-refraction:' + refractionFor(bend, dispersion, false, !recorder) + '}')
@@ -139,7 +149,7 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
         if (values.frost > 0) parts.push(`blur(${values.frost}px)`)
         if (customOptic && (values.bend || values.dispersion)) {
           const small = group === 'buttons' || group === 'transport' || group === 'dictationActions'
-          refraction = refractionFor(values.bend, values.dispersion, small)
+          refraction = refractionFor(values.bend, values.dispersion, small, false, small ? 48 : group === 'progressTrack' ? 360 : 0)
           parts.push(refraction)
         }
         if (changed.frost !== undefined) {
@@ -207,5 +217,5 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
         </svg>}
       </>,
     }
-  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge, bend, dispersion, depth])
+  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge, bend, dispersion, depth, sampling])
 }

@@ -339,17 +339,17 @@
   }
 }
 .island-root[data-interface-theme='glass'][data-reduced-transparency='true'] {
-  --island-lens-fill: #424241;
-  --island-lens-hover-tint: #555553;
-  --island-lens-pressed-tint: #2d2d2c;
+  --island-lens-fill: var(--island-opaque-control);
+  --island-lens-hover-tint: var(--island-opaque-control-hover);
+  --island-lens-pressed-tint: var(--island-opaque-control-pressed);
   --island-detached-filter: none;
   --island-lens-hover-sheen: none;
 }
 @media (prefers-reduced-transparency: reduce) {
   .island-root[data-interface-theme='glass'] {
-    --island-lens-fill: #424241;
-    --island-lens-hover-tint: #555553;
-    --island-lens-pressed-tint: #2d2d2c;
+    --island-lens-fill: var(--island-opaque-control);
+    --island-lens-hover-tint: var(--island-opaque-control-hover);
+    --island-lens-pressed-tint: var(--island-opaque-control-pressed);
     --island-detached-filter: none;
     --island-lens-hover-sheen: none;
   }

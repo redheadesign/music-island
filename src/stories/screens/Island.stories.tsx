@@ -493,6 +493,11 @@ export const GlassControlLensesReducedTransparency: StoryObj<typeof meta> = {
     await expect(canvasElement.ownerDocument.defaultView!.getComputedStyle(seek).backdropFilter).toBe('none')
   },
 }
+export const LightGlassControlLensesReducedTransparency: StoryObj<typeof meta> = {
+  ...GlassControlLensesReducedTransparency,
+  name: 'Светлое стекло · кнопки без прозрачности',
+  globals: { ...GlassControlLensesReducedTransparency.globals, interfaceTheme: 'glass-light' },
+}
 export const CoverMatchedActions: StoryObj<typeof meta> = {
   ...Glass, name: 'Стекло · смена цвета прогресса, лайка и Моей волны',
   args: { artwork: 'cool', activeWave: true, reducedMotion: true },
@@ -521,7 +526,14 @@ export const CoverMatchedActions: StoryObj<typeof meta> = {
 }
 export const LightCoverMatchedActions: StoryObj<typeof meta> = {
   ...CoverMatchedActions, name: 'Светлое стекло · смена цвета прогресса, лайка и Моей волны',
+  args: { ...CoverMatchedActions.args, advancedGlass: { progressTrack: { background: '#29455a' } } },
   globals: { ...CoverMatchedActions.globals, interfaceTheme: 'glass-light' },
+  play: async context => {
+    await CoverMatchedActions.play!(context)
+    if (matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches) return
+    const track = within(context.canvasElement).getByRole('slider', { name: 'Seek track' })
+    await expect(getComputedStyle(track).backgroundColor).toMatch(/(?:\/|,)\s*0?\.28\)$/)
+  },
 }
 export const GlassCoolCover: StoryObj<typeof meta> = {
   ...Glass, name: 'Стекло · рябь и прогресс в цветах обложки', args: { artwork: 'cool' },

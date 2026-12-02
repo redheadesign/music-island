@@ -44,8 +44,8 @@ export const LocalHeart: Story = {
     await userEvent.keyboard('{Enter}')
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     if (!matchMedia('(forced-colors: active)').matches) {
-      const primary = getComputedStyle(button).getPropertyValue('--accent').trim()
-      await waitFor(() => expect(button).toHaveStyle({ color: primary }))
+      const glyph = button.querySelector('svg')!
+      await waitFor(() => expect(getComputedStyle(glyph).fill).toBe(getComputedStyle(button).color))
     }
     await expect(canvasElement.querySelector('.island-feedback__wave')).not.toBeInTheDocument()
   },

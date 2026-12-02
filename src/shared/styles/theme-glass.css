@@ -116,7 +116,7 @@
   --glass-island-fill: var(--glass-island-opaque);
   --glass-reading-fill: var(--glass-island-opaque);
   --island-plate-fill: var(--glass-island-opaque);
-  --glass-layer-tint: #424241;
+  --glass-layer-tint: var(--island-opaque-control);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -136,7 +136,7 @@
     --glass-island-fill: var(--glass-island-opaque);
     --glass-reading-fill: var(--glass-island-opaque);
     --island-plate-fill: var(--glass-island-opaque);
-    --glass-layer-tint: #424241;
+    --glass-layer-tint: var(--island-opaque-control);
   }
 }
 
@@ -157,6 +157,6 @@
     --glass-popup-opacity: 100%;
     --glass-reading-fill: var(--glass-island-opaque);
     --island-plate-fill: var(--glass-island-opaque);
-    --glass-layer-tint: #424241;
+    --glass-layer-tint: var(--island-opaque-control);
   }
 }

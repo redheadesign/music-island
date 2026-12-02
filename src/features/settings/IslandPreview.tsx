@@ -68,19 +68,24 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
   const numberFormat = new Intl.NumberFormat(ru ? 'ru' : 'en', { style: 'percent' })
   const [available, setAvailable] = useState(0)
   useLayoutEffect(() => {
-    const node = host.current
-    if (!node) return
-    setAvailable(node.clientWidth)
-    const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-  useLayoutEffect(() => {
-    const node = frame.current
-    if (!node) return
-    const measure = () => setFrameHeight(node.offsetHeight)
-    const observer = new ResizeObserver(measure)
-    observer.observe(node); measure()
+    const stage = host.current, scene = frame.current
+    const left = leftContent.current, right = rightContent.current
+    if (!stage || !scene) return
+    const measureSides = () => {
+      const next = { left: left?.offsetWidth ?? 0, right: right?.offsetWidth ?? 0 }
+      setMeasuredSides(previous => previous.left === next.left && previous.right === next.right ? previous : next)
+    }
+    setAvailable(stage.clientWidth)
+    setFrameHeight(scene.offsetHeight)
+    measureSides()
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === stage) setAvailable(entry.contentRect.width)
+        if (entry.target === scene) setFrameHeight(scene.offsetHeight)
+      }
+      if (entries.some(entry => entry.target === left || entry.target === right)) measureSides()
+    })
+    for (const element of [stage, scene, left, right]) if (element) observer.observe(element)
     return () => observer.disconnect()
   }, [])
   const snapshot = usage && 'snapshot' in usage ? usage.snapshot : usage
@@ -94,17 +99,6 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
   // every pointer move would cancel the user's scale change or move the handles.
   const cameraScale = Math.min(1, Math.max(.15, (available - 24) / (sideWidth('left') + 625 + sideWidth('right')) / 1.2))
   const scale = cameraScale * sizing.scale / 100
-  useLayoutEffect(() => {
-    const measure = () => setMeasuredSides((current) => {
-      const next = { left: leftContent.current?.offsetWidth ?? 0, right: rightContent.current?.offsetWidth ?? 0 }
-      return current.left === next.left && current.right === next.right ? current : next
-    })
-    const observer = new ResizeObserver(measure)
-    if (leftContent.current) observer.observe(leftContent.current)
-    if (rightContent.current) observer.observe(rightContent.current)
-    measure()
-    return () => observer.disconnect()
-  }, [])
   const cancelResize = () => { gesture.current = null; setDimensions(null) }
   const resizeHandles = (dimension: ResizeDimension, direction = 1) => {
     const widget = dimension === 'localServersScale'
@@ -134,7 +128,9 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
         const value = dimension === 'width'
           ? current.initial.width * (1 + dx * 2 * current.direction / current.width)
           : projectPreviewScale(current.initial[dimension], dx, dy, current.width, current.height)
-        current.next = { ...current.initial, [dimension]: clamp(value) }
+        const rounded = clamp(value)
+        if (current.next[dimension] === rounded) return
+        current.next = { ...current.initial, [dimension]: rounded }
         setDimensions(current.next)
       },
       onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
@@ -161,7 +157,11 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
   }
   const material = getGlassMaterial(config)
   const prefs = getUiPrefs(config)
-  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? prefs.advancedGlass : null, material, false, prefs.desktopGlassMode === 'system' ? false : prefs.desktopLens)
+  // Use device pixels, including Windows display scaling. Quantizing the
+  // upper bound avoids replacing filter definitions at every resize step.
+  const pixelScale = Math.ceil(scale * (window.devicePixelRatio || 1) * 4) / 4
+  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? prefs.advancedGlass : null, material, false, prefs.desktopGlassMode === 'system' ? false : prefs.desktopLens,
+    pixelScale < 1 ? pixelScale : 'full')
   const playbackWave = getPlaybackWaveEnabled(config)
   const paletteStyle = getInterfacePaletteStyle(config)
   const style: CSSProperties & Record<`--${string}`, string | number | undefined> = {

@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { dragPosition } from './dragGeometry'
 import { LayoutDragGhost } from './LayoutDragGhost'
-import { captureLayoutDrag, type LayoutDragCapture, type LayoutDragFrame } from './dragGeometry'
+import { captureLayoutDrag, type LayoutDragFrame } from './dragGeometry'
 import type { AppConfig, Locale } from '../../shared/lib/types'
 import type { UsageSnapshot } from '../../shared/lib/usageTypes'
 import { islandArrangement, ISLAND_LAYOUT_ELEMENTS, canPlaceIslandElement, getIslandLayout, getLegacyIslandLayout, isIslandCatalog, isIslandWidget, moveIslandElement, withIslandLayout, type IslandLayoutDropTarget, type IslandLayoutElement, type IslandLayout, type IslandLayoutZone } from '../../shared/lib/islandLayout'
@@ -45,7 +45,9 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
   const glass = usesGlassMaterial(config)
   const material = getGlassMaterial(config)
   const prefs = getUiPrefs(config)
-  const catalogGlass = useAdvancedGlass(glass ? prefs.advancedGlass : null, material, false, prefs.desktopGlassMode === 'system' ? false : prefs.desktopLens)
+  // The tray has a uniform fill. Its swatches keep the configured paint and
+  // highlights; there is no underlying image to refract or blur.
+  const catalogGlass = useAdvancedGlass(glass ? prefs.advancedGlass : null, material, false, false, 'flat')
   const catalogStyle = { ...paletteStyle, ...glassMaterialStyle(material), ...getPreviewArtworkStyle(glass) } as CSSProperties
   const locale: Locale = config.appearance.locale === 'en' ? 'en' : 'ru'
   const labels = { ...names[locale], localServers: createTranslator(locale)('localServers.title') }
@@ -53,7 +55,8 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
   const layout = useMemo(() => getIslandLayout(config), [config])
   const editorRef = useRef<HTMLElement>(null)
   const pendingFocus = useRef<IslandLayoutElement | null>(null)
-  const pointerRef = useRef<LayoutDragCapture & { id: number; x: number; y: number; element: IslandLayoutElement } | null>(null)
+  const pointerRef = useRef<{ id: number; x: number; y: number; element: IslandLayoutElement; grab?: ReturnType<typeof captureLayoutDrag>['grab'] } | null>(null)
+  const ghostHost = useRef<HTMLDivElement>(null)
   const dragRef = useRef<IslandLayoutElement | null>(null)
   const [dragging, setDragging] = useState<IslandLayoutElement | null>(null)
   const [over, setOver] = useState<Destination | null>(null)
@@ -92,13 +95,23 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0 || !event.isPrimary) return
       event.preventDefault(); event.currentTarget.focus({ preventScroll: true }); event.currentTarget.setPointerCapture(event.pointerId)
-      pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, element,
-        ...captureLayoutDrag(event.currentTarget, event.clientX, event.clientY) }
+      pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, element }
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       const pointer = pointerRef.current
       if (!pointer || pointer.id !== event.pointerId || (!dragRef.current && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 6)) return
-      dragRef.current = pointer.element; setDragging(pointer.element); setGhost({ ...dragPosition(pointer.grab, event.clientX, event.clientY), width: pointer.grab.width, height: pointer.grab.height, clone: pointer.clone, sourceWidth: pointer.sourceWidth, sourceHeight: pointer.sourceHeight }); setOver(destinationAt(event.clientX, event.clientY))
+      if (!pointer.grab) {
+        const { grab, ...visual } = captureLayoutDrag(event.currentTarget, pointer.x, pointer.y)
+        pointer.grab = grab
+        dragRef.current = pointer.element
+        setDragging(pointer.element)
+        setGhost({ ...visual, ...dragPosition(grab, event.clientX, event.clientY), width: grab.width, height: grab.height })
+      } else if (ghostHost.current) {
+        const { left, top } = dragPosition(pointer.grab, event.clientX, event.clientY)
+        ghostHost.current.style.transform = `translate3d(${left}px,${top}px,0)`
+      }
+      const destination = destinationAt(event.clientX, event.clientY)
+      setOver(previous => previous?.zone === destination?.zone && previous?.index === destination?.index ? previous : destination)
     },
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
       if (pointerRef.current?.id !== event.pointerId) return
@@ -184,6 +197,6 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
       {catalog('widgetCatalog')}
     </div>
     <span className="island-layout-editor__announcement" aria-live="polite">{announcement}</span>
-    {ghost && dragging ? <LayoutDragGhost ghost={ghost} /> : null}
+    {ghost && dragging ? <LayoutDragGhost ghost={ghost} positionRef={ghostHost} /> : null}
   </section>
 }

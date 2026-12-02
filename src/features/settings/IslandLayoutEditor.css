@@ -37,6 +37,11 @@
   flex-basis: auto;
 }
 
+.island-layout-catalog .island-root :is([data-island-control], .island-surface),
+.island-layout-catalog .island-root .play-button::before {
+  backdrop-filter: none !important;
+}
+
 .island-layout-catalog[data-ready] { outline: 1.5px dashed var(--drag-indicator); outline-offset: -2px; background: color-mix(in srgb, var(--drag-indicator) 9%, var(--surface-panel)); }
 .island-layout-catalog[data-over] { outline: 2px solid var(--drag-indicator); outline-offset: -2px; background: color-mix(in srgb, var(--drag-indicator) 16%, var(--surface-panel)); }
 .island-editor-zone[data-ready], .island-editor-zone[data-over] { outline-width: calc(2px / var(--preview-render-scale, 1)); }

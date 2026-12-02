@@ -226,6 +226,66 @@ function luminance(rgb) {
   }).reduce((sum, channel) => sum + channel, 0)
 }
 
+// Opaque control paints can be measured from their actual computed colors,
+// including Chromium's color(srgb ...) result for hovered/pressed mixes.
+export async function checkOpaqueGlassControl(page) {
+  const control = page.locator('.reaction-button--dislike')
+  const read = () => control.evaluate(async button => {
+    const style = getComputedStyle(button)
+    // Flush the pointer-state style before waiting for its paint transition.
+    void style.backgroundColor
+    await Promise.all(button.getAnimations().filter(animation => animation instanceof CSSTransition)
+      .map(transition => transition.finished.catch(() => {})))
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const context = canvas.getContext('2d')
+    const rgba = color => {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data]
+    }
+    return { ink: rgba(style.color), fill: rgba(style.backgroundColor) }
+  })
+  async function check(state) {
+    const { ink, fill } = await read()
+    assert.equal(fill[3], 255, `${state} control must remain opaque`)
+    const [a, b] = [ink, fill].map(value => luminance(value.slice(0, 3))).sort((x, y) => x - y)
+    const contrast = (b + .05) / (a + .05)
+    assert.ok(contrast >= 4.5, `${state} opaque control contrast: ${contrast.toFixed(2)}`)
+    return fill
+  }
+  await page.mouse.move(0, 0)
+  const normal = await check('rest')
+  await control.hover()
+  const hover = await check('hover')
+  assert.notDeepEqual(hover, normal)
+  await page.mouse.down()
+  try {
+    assert.notDeepEqual(await check('pressed'), hover)
+  } finally {
+    await page.mouse.move(0, 0)
+    await page.mouse.up()
+  }
+  await checkLabelContrast(page.locator('[data-usage-provider="codex"] .usage-chip__compact-value'), 'Opaque Codex quota')
+  await page.emulateMedia({ forcedColors: 'active' })
+  try {
+    await read()
+    const honored = await control.evaluate(button => {
+      const sample = document.createElement('span')
+      sample.style.cssText = 'forced-color-adjust:none;color:ButtonText;background-color:ButtonFace'
+      button.after(sample)
+      const actual = getComputedStyle(button), system = getComputedStyle(sample)
+      const equal = actual.color === system.color && actual.backgroundColor === system.backgroundColor
+      sample.remove()
+      return equal
+    })
+    assert.ok(honored, 'Windows forced colors must own the button palette')
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' })
+  }
+}
+
 // Measure the backing actually touching the letter, including its local
 // outline. Taking the median of the whole panel measures the empty glass.
 async function checkLabelContrast(label, name) {
