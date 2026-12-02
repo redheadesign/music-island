@@ -1,5 +1,6 @@
 import AppKit
 import ScreenCaptureKit
+import Metal
 
 // Only this program's own borderless test window is captured. Keeping the
 // uncovered exposure gives other renderers a pixel-identical background.
@@ -35,14 +36,25 @@ final class Plate: NSView {
 }
 
 @MainActor
+final class ReferenceWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+@MainActor
 final class Capture: NSObject, NSApplicationDelegate {
-    let win = NSWindow(contentRect: NSRect(origin:.zero,size:size), styleMask:.borderless, backing:.buffered, defer:false)
+    let win = ReferenceWindow(contentRect: NSRect(origin:.zero,size:size), styleMask:.borderless, backing:.buffered, defer:false)
     let base = Plate(frame: NSRect(origin:.zero,size:size))
     var optics = [NSView]()
     func applicationDidFinishLaunching(_ note: Notification) {
         win.appearance = NSAppearance(named:.darkAqua)
+        base.wantsLayer = true
         win.contentView = base; win.isOpaque = true; win.hasShadow = false; win.isReleasedWhenClosed = false
-        win.center(); win.orderFrontRegardless(); NSApp.activate(ignoringOtherApps:true)
+        NSApp.activate(ignoringOtherApps:true)
+        win.center(); win.makeKeyAndOrderFront(nil)
+        print("Metal:", MTLCreateSystemDefaultDevice()?.name ?? "unavailable",
+              "reduceTransparency:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+              "increaseContrast:", NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
         Task { await photograph() }
     }
     func glass(_ rect: NSRect, _ radius: CGFloat, _ style: NSGlassEffectView.Style, parent: NSView) -> NSGlassEffectView {
@@ -69,7 +81,7 @@ final class Capture: NSObject, NSApplicationDelegate {
         let image = try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:cfg)
         let bitmap = NSBitmapImageRep(cgImage:image)
         try bitmap.representation(using:.png, properties:[:])!.write(to:out.appendingPathComponent(name+".png"))
-        print("Captured",name,image.width,image.height)
+        print("Captured",name,image.width,image.height,"key:", win.isKeyWindow, "active:", NSApp.isActive)
     }
     func photograph() async {
         do {
@@ -92,8 +104,8 @@ final class Capture: NSObject, NSApplicationDelegate {
 }
 MainActor.assumeIsolated {
     let app = NSApplication.shared
-    let recorder = Capture()
     app.setActivationPolicy(.regular)
+    let recorder = Capture()
     app.delegate = recorder
     withExtendedLifetime(recorder) { app.run() }
 }
