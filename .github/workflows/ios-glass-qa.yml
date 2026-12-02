@@ -1,0 +1,25 @@
+name: Test UIKit glass against the optics chart
+on:
+  push:
+    branches: [codex/qa-ios-glass-simulator]
+    paths: ['scripts/ios-glass/**', '.github/workflows/ios-glass-qa.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Capture the five native iPadOS 26.5 exposures
+        run: bash scripts/ios-glass/capture.sh
+      - name: Save screen captures, geometry and material metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ipad-glass-reference
+          path: ${{ runner.temp }}/ios-glass/
+          if-no-files-found: warn
+          retention-days: 7
