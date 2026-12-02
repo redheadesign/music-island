@@ -106,8 +106,9 @@ export async function checkPlaybackWavePaint(page) {
   }
 }
 
-// Measure each widget's actual desktop transmission, including any ancestor
-// fills. Text covers some pixels, so compare the median in the centre.
+// Compare the neutral glass, the local veil beneath a real label and the
+// rendered text separately. Compact usage chips keep their clear area at
+// the left edge. The two wider reading panels keep theirs at the right.
 export async function checkIslandWidgetTransmission(page) {
   const serverAction = page.locator('.island-local-servers__actions button').first()
   await serverAction.hover()
@@ -130,7 +131,21 @@ export async function checkIslandWidgetTransmission(page) {
       left: Math.ceil(widget.x + widget.width * .15), top: Math.ceil(widget.y + widget.height * .2),
       width: Math.floor(widget.width * .7), height: Math.floor(widget.height * .6),
     }
-    return { selector, text: element.locator(text).first(), crop }
+    const label = element.locator(text).first()
+    const textBounds = await label.evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const firstLine = range.getClientRects()[0]
+      return { x: firstLine.x, y: firstLine.y, width: firstLine.width, height: firstLine.height }
+    })
+    const compact = selector.startsWith('[data-usage-provider')
+    return {
+      selector, text: label, crop,
+      clear: { left: Math.round(widget.x + widget.width * (compact ? .075 : .955)),
+        top: Math.round(widget.y + widget.height * .5) - 2, width: 3, height: 5 },
+      backing: { left: Math.round(textBounds.x + textBounds.width * .4) - 1,
+        top: Math.round(textBounds.y + textBounds.height * .5) - 2, width: 3, height: 5 },
+    }
   }))
   const card = await page.locator('.island-card').boundingBox()
   assert.ok(card, 'Missing the reference plate')
@@ -148,23 +163,31 @@ export async function checkIslandWidgetTransmission(page) {
   }
   try {
     const defaults = []
-    // The factory surface is a 39% neutral tint. Edges and the local
-    // contrast around glyphs can reduce transmission inside the sample.
+    // Hide the contents only while sampling the plate beneath them. The
+    // widget's own paint, veil, edge and ancestor compositing stay active.
+    const bare = '.island-surface:not(.island-card) > * { visibility: hidden !important }'
+    const tonePair = async (dark, light, patch) => Promise.all([dark, light].map(async frame => median(await platePixels(frame, patch))))
     for (const [strength, min, max] of [[null, .50, .64], [0, 0, .01], [1, .50, .64]]) {
       const css = strength === null ? '' : `.island-root { --glass-transparency-strength: ${strength} !important; --glass-highlight-strength: 1 !important }`
-      const dark = await capture(css, '#000'), light = await capture(css, '#fff')
-      const plateTones = await Promise.all([dark, light].map(async frame => median(await platePixels(frame, plateCrop))))
-      for (const { selector, text, crop } of areas) {
-        const patches = await Promise.all([dark, light].map(frame => platePixels(frame, crop)))
-        const differences = patches[1].map((value, index) => Math.abs(value - patches[0][index])).sort()
-        const transmitted = differences[Math.floor(differences.length / 2)] / 255
+      const dark = await capture(css + bare, '#000'), light = await capture(css + bare, '#fff')
+      const plateTones = await tonePair(dark, light, plateCrop)
+      for (const { selector, clear, backing } of areas) {
+        const widgetTones = await tonePair(dark, light, clear)
+        const inkBacking = await tonePair(dark, light, backing)
+        const transmitted = (widgetTones[1] - widgetTones[0]) / 255
+        const reading = (inkBacking[1] - inkBacking[0]) / 255
         assert.ok(transmitted >= min && transmitted <= max, `${selector} transmitted ${Math.round(transmitted * 100)}% at ${strength ?? 'default'}`)
-        const widgetTones = patches.map(median)
         widgetTones.forEach((tone, i) => {
           assert.ok(Math.abs(tone - plateTones[i]) < 22, `${selector} differs from the island on ${i ? 'white' : 'black'} (${tone} vs ${plateTones[i]})`)
         })
+        if (strength === 0) assert.ok(reading <= .01, `${selector} backing leaked the desktop at zero transmission`)
+        else assert.ok(reading >= .28 && reading <= transmitted - .055,
+          `${selector} label backing transmitted ${reading.toFixed(2)}, clear field ${transmitted.toFixed(2)}`)
         if (strength === null) defaults.push(transmitted)
-        if (strength === 1) await checkLabelContrast(text, selector)
+      }
+      if (strength === 1) {
+        await capture(css, '#fff')
+        for (const { selector, text } of areas) await checkLabelContrast(text, selector)
       }
     }
     // In each independent silhouette, frost must actually suppress fine

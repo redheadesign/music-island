@@ -748,7 +748,16 @@ export const GlassPlayback: StoryObj<typeof meta> = {
     await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     await expect(getComputedStyle(button).backgroundImage).toBe('none')
     await expect(getComputedStyle(button).boxShadow).toBe('none')
-    await expect(getComputedStyle(button, '::before').content).toBe('none')
+    const transportLens = getComputedStyle(button, '::before')
+    const opticsDisabled = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)').matches
+      || button.closest('[data-reduced-transparency="true"], [data-native-backdrop="unavailable"]')
+    if (opticsDisabled) {
+      await expect(transportLens.content).toBe('none')
+    } else {
+      await expect(transportLens.content).toBe('""')
+      await expect(transportLens.pointerEvents).toBe('none')
+      await expect(parseFloat(transportLens.left)).toBeGreaterThan(0)
+    }
     if (!matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches) {
       await expect(getComputedStyle(glyph).fill).toContain('url(')
     }
@@ -979,7 +988,7 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
     await expect(getComputedStyle(player).backgroundImage).toBe('none')
     const optic = player.querySelector('.island-glass-optic')!
     await expect(panels[0].backgroundColor).toBe(getComputedStyle(optic, '::after').backgroundColor)
-    const restingSheen = getComputedStyle(optic, '::after').backgroundImage
+    const restingSheen = getComputedStyle(optic, '::after').backgroundImage.replace(/, none$/, '')
     await expect(restingSheen).toContain('linear-gradient')
     const field = player.querySelector('.lg-glass')!
     const sharedOptic = getComputedStyle(field).backdropFilter.match(/url\([^)]+\)/)?.[0]

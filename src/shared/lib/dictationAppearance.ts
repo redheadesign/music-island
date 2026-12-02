@@ -1,6 +1,5 @@
 import type { AppConfig } from './types'
-import { normalizeGlassMaterial, type GlassMaterial } from './glassMaterial'
-import { DEFAULT_GLASS_MATERIAL } from './glassMaterialTokens'
+import { DEFAULT_GLASS_MATERIAL, normalizeGlassMaterial, type GlassMaterial } from './glassMaterial'
 import { isInterfaceThemeId, type InterfaceThemeId } from './interfaceTheme'
 import { getUiPrefs } from './uiPrefs'
 import { normalizeDictationShader, shaderOverrides, type DictationShaderTuning } from './shaderTuning'

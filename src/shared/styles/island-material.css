@@ -76,7 +76,7 @@
     --island-reading-veil: linear-gradient(90deg, transparent 7%, rgb(var(--island-reading-ink) / .33) 48% 91%, transparent);
   }
   [data-interface-theme='glass'] :is(.island-local-servers, .island-latest-dictation, .island-update-rail, .island-preview__widget) {
-    --island-reading-veil: linear-gradient(90deg, rgb(var(--island-reading-ink) / .33) 0 56%, transparent 94%);
+    --island-reading-veil: linear-gradient(90deg, rgb(var(--island-reading-ink) / .36) 0 56%, transparent 94%);
   }
   [data-interface-theme='glass'] .wave-selection-chip {
     color: var(--island-widget-ink);

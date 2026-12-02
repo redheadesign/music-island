@@ -6,6 +6,7 @@ export type GlassRefraction = { id: string; bend: number; dispersion: number; de
 
 /** Source coordinates match the native lens: q = 2uv - 1 and the dome map
  * stores .5 - .5q * max(0, 1 - dot(q, q))² in its red and green channels.
+ * The circular bezel ramps its inward normal smoothly over its outer 30%.
  * The reference width expresses the bezel's ray length in silhouette units.
  * Unit-sized filter primitives remain relative to each painted element even
  * when the SVG holding these reusable definitions has a zero-size viewport. */
@@ -14,9 +15,9 @@ export function GlassRefractionFilter({ id, bend, dispersion, depth, compact = f
   const scale = bend * 15 / .45 / referenceWidth
   const centerStrength = .36 * bend * depth
   const source = centerStrength ? 'curved' : 'SourceGraphic'
-  // On a 48px button the factory RGB spread is below a tenth of a pixel.
-  // Use one lookup until the selected fringe becomes visible.
-  const split = dispersion > 0 && (!compact || dispersion >= .1)
+  // The factory RGB spread is below a tenth of a pixel on a 48px button
+  // and a quarter on the progress track. Skip three channel passes there.
+  const split = dispersion >= (compact ? .1 : .05)
   return <filter id={id} x="0%" y="0%" width="100%" height="100%" primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
     {centerStrength > 0 && <>
       <feImage href={dome} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="dome" />
