@@ -58,9 +58,6 @@
 @media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
   .island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'])
     :is(.reaction-button--like, .reaction-button--dislike) {
-    --island-button-pigment: rgb(8 8 8);
-    --island-button-pigment-weight: 28%;
-    --island-lens-fill: rgb(8 8 8 / .28);
     --island-lens-sheen: var(--glass-sheen);
     --island-lens-shadow: var(--island-lens-rim, inset 0 0 0 1px rgb(250 250 250 / .14), var(--glass-control-rim));
   }

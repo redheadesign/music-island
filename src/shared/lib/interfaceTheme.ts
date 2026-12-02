@@ -18,7 +18,7 @@ export const INTERFACE_THEMES = {
     roles: {
       '--font-sans': '"Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, sans-serif',
       '--radius-unit': '6px',
-      '--island-button-fill': 'rgb(var(--glass-ink) / .08)',
+      '--island-button-fill': 'rgb(8 8 8 / .28)',
       '--island-floating-fill': 'var(--island-plate-fill)',
       '--island-track-fill': 'rgb(12 15 20 / .38)',
       '--island-catalog-fill': 'rgb(var(--glass-ink) / .045)',

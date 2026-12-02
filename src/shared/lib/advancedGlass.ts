@@ -50,7 +50,7 @@ export interface GlassSurfaceSettings {
 export type AdvancedGlassOverrides = Partial<Record<GlassSurfaceId, Partial<GlassSurfaceSettings>>>
 
 const defaultSurfacePaint: Partial<Record<GlassSurfaceId, string>> = {
-  buttons: '#f4f4f4',
+  buttons: '#080808',
   progressTrack: '#0c0f14',
   progressFill: '#696b71',
 }
@@ -62,7 +62,7 @@ export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial,
   const nested = ['transport', 'buttons', 'progressTrack', 'progressFill'].includes(id)
   let transparency = base.transparency
   if (usesIslandPlate(id)) transparency = Math.round(base.transparency * .61)
-  if (id === 'buttons') transparency = 92
+  if (id === 'buttons') transparency = 72
   if (id === 'progressTrack') transparency = 62
   if (id === 'progressFill') transparency = 0
   return {

@@ -49,8 +49,8 @@
     inset calc(.95 * var(--island-rim-x)) calc(.98 * var(--island-rim-y)) rgb(250 252 255 / min(.86, 1.16 * var(--glass-highlight))),
     inset calc(-.52 * var(--island-rim-x)) calc(-1.28 * var(--island-rim-y)) rgb(18 24 35 / calc(.60 * var(--glass-highlight)));
   --island-plate-shadow: 0 5px 15px rgb(0 0 0 / .15);
-  --island-button-pigment: rgb(var(--glass-ink));
-  --island-button-pigment-weight: 8%;
+  --island-button-pigment: rgb(8 8 8);
+  --island-button-pigment-weight: 28%;
   --shadow-control-depth: 0 2px 10px -4px rgb(0 0 0 / .48);
   --glass-filter: var(--glass-user-filter, blur(var(--glass-blur)) saturate(var(--glass-saturation)));
   --glass-frost-filter: blur(min(3.5px, var(--glass-blur))) saturate(var(--glass-saturation));
