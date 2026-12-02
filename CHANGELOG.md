@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.1 — 2026-12-02
+
+- Fixed repeated flashes in the glass background when opening the island. The player and its widgets now sample the same desktop position across live and cached frames.
+
 ## 3.4.0 — 2026-12-02
 
 - Choose light or dark Glass in Settings. Both appearances extend to widgets and playback controls. Dark Glass is the default.
