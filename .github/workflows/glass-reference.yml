@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   photograph:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -18,7 +18,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/glass-reference"
           sw_vers
           xcodebuild -version
-          xcrun swiftc -swift-version 5 scripts/glass-reference/capture.swift -o "$RUNNER_TEMP/glass-reference-app"
+          xcrun swiftc -target "$(uname -m)-apple-macos26.0" -swift-version 5 scripts/glass-reference/capture.swift -o "$RUNNER_TEMP/glass-reference-app"
           "$RUNNER_TEMP/glass-reference-app" "$RUNNER_TEMP/glass-reference"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

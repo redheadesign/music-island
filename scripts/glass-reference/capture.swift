@@ -53,7 +53,12 @@ final class Capture: NSObject, NSApplicationDelegate {
     func expose(_ name: String) async throws {
         win.displayIfNeeded()
         try await Task.sleep(nanoseconds: 950_000_000)
-        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        let content: SCShareableContent = try await withCheckedThrowingContinuation { continuation in
+            SCShareableContent.getCurrentProcessShareableContent { available, error in
+                if let available { continuation.resume(returning: available) }
+                else { continuation.resume(throwing: error ?? NSError(domain:"Reference window is unavailable",code:2)) }
+            }
+        }
         guard let window = content.windows.first(where: { $0.windowID == CGWindowID(win.windowNumber) }) else {
             throw NSError(domain:"Reference window is missing",code:1)
         }
