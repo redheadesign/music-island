@@ -88,10 +88,11 @@ function IslandPreview({
   useEffect(() => { if (claudeLimits) void connectUsage('claude') }, [claudeLimits, connectUsage])
   const [mode, setMode] = useState<OverlayMode>(startCollapsed ? 'compact' : 'expanded')
   const [waveSelected, setWaveSelected] = useState(activeWave)
+  const firstCover = artwork === 'missing' ? null : artwork === 'warm' ? media.thumbnailDataUrl : alternateCovers[artwork]
   const [track, setTrack] = useState<MediaSnapshot>({
     ...media,
     hasSession: !empty,
-    thumbnailDataUrl: artwork === 'missing' ? null : artwork === 'warm' ? media.thumbnailDataUrl : alternateCovers[artwork],
+    thumbnailDataUrl: firstCover,
   })
   const seekComposition = includeSeek ? withIslandLayout(config,
     moveIslandElement(moveIslandElement(getIslandLayout(config), 'seekBack', 'player'), 'seekForward', 'player')) : config
@@ -151,7 +152,8 @@ function IslandPreview({
           }
         if (command === 'next' || command === 'previous') {
           const second = value.trackId === media.trackId
-          return { ...value, trackId: second ? 'workshop-track-two' : media.trackId, title: second ? 'Night Walk' : media.title, positionMs: 0 }
+          return { ...value, trackId: second ? 'workshop-track-two' : media.trackId, title: second ? 'Night Walk' : media.title,
+            thumbnailDataUrl: second ? alternateCovers.mixed : firstCover, positionMs: 0 }
         }
         if (command === 'like') return { ...value, isLiked: !value.isLiked }
         if (command === 'dislike') return { ...value, isDisliked: !value.isDisliked }
@@ -374,7 +376,7 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
     )
     const edge = card.getBoundingClientRect()
     const restingSheen = getComputedStyle(frame, '::after').backgroundImage
-    await expect(restingSheen).toContain('linear-gradient')
+    await expect(restingSheen).toBe('none')
     card.style.setProperty('--glass-parallax-strength', '1')
     for (const x of [.1, .9]) {
       move(card, edge.left + edge.width * x, edge.top + edge.height / 2)
@@ -490,6 +492,36 @@ export const GlassControlLensesReducedTransparency: StoryObj<typeof meta> = {
     await expect(canvasElement.ownerDocument.defaultView!.getComputedStyle(settings).backdropFilter).toBe('none')
     await expect(canvasElement.ownerDocument.defaultView!.getComputedStyle(seek).backdropFilter).toBe('none')
   },
+}
+export const CoverMatchedActions: StoryObj<typeof meta> = {
+  ...Glass, name: 'Стекло · смена цвета прогресса, лайка и Моей волны',
+  args: { artwork: 'cool', activeWave: true, reducedMotion: true },
+  globals: { ...Glass.globals, locale: 'en' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const heart = await canvas.findByRole('button', { name: 'Like' })
+    const clear = await canvas.findByRole('button', { name: /Выключить подборку/ })
+    const track = await canvas.findByRole('slider', { name: /Seek track/ })
+    const root = track.closest<HTMLElement>('.island-root')!
+    await waitFor(() => expect(root.style.getPropertyValue('--artwork-progress-color')).toBeTruthy())
+    await fireEvent.click(heart)
+    await expect(heart).toHaveAttribute('aria-pressed', 'true')
+    if (matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches) return
+    const firstInk = getComputedStyle(heart).color
+    const firstWash = getComputedStyle(track).backgroundImage
+    await expect(getComputedStyle(clear).color).toBe(firstInk)
+    await fireEvent.click(canvas.getByRole('button', { name: 'Next' }))
+    await waitFor(async () => {
+      const current = canvas.getByRole('button', { name: 'Remove like' })
+      await expect(getComputedStyle(current).color).not.toBe(firstInk)
+      await expect(getComputedStyle(current).color).toBe(getComputedStyle(clear).color)
+      await expect(getComputedStyle(canvas.getByRole('slider', { name: /Seek track/ })).backgroundImage).not.toBe(firstWash)
+    })
+  },
+}
+export const LightCoverMatchedActions: StoryObj<typeof meta> = {
+  ...CoverMatchedActions, name: 'Светлое стекло · смена цвета прогресса, лайка и Моей волны',
+  globals: { ...CoverMatchedActions.globals, interfaceTheme: 'glass-light' },
 }
 export const GlassCoolCover: StoryObj<typeof meta> = {
   ...Glass, name: 'Стекло · рябь и прогресс в цветах обложки', args: { artwork: 'cool' },
@@ -983,13 +1015,13 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
     if (matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
     const panels = surfaces.map(surface => getComputedStyle(surface))
     const player = canvasElement.querySelector<HTMLElement>('.island-card')!
-    // The player samples the desktop below its art. Its optic paints the same
-    // neutral tint and stationary highlight as the separate widget panels.
+    // The tint is common to all surfaces. The attached housing extends
+    // its edge paint above the monitor instead of outlining the top row.
     await expect(getComputedStyle(player).backgroundImage).toBe('none')
     const optic = player.querySelector('.island-glass-optic')!
     await expect(panels[0].backgroundColor).toBe(getComputedStyle(optic, '::after').backgroundColor)
-    const restingSheen = getComputedStyle(optic, '::after').backgroundImage.replace(/, none$/, '')
-    await expect(restingSheen).toContain('linear-gradient')
+    await expect(getComputedStyle(optic, '::after').backgroundImage).toBe('none')
+    await expect(parseFloat(getComputedStyle(optic, '::after').top)).toBeLessThan(0)
     const field = player.querySelector('.lg-glass')!
     const normalMap = (filter: string) => {
       const id = filter.match(/url\(["']?#([^"')]+)/)?.[1]
@@ -1002,8 +1034,7 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
       await expect(surface.backdropFilter).toContain('blur(')
       // Wide and short widgets can reduce the strength of the same field.
       await expect(normalMap(surface.backdropFilter)).toBe(sharedOptic)
-      // Reading panels can add a local contrast veil below this shared sheen.
-      await expect(surface.backgroundImage.startsWith(restingSheen)).toBe(true)
+      await expect(surface.backgroundImage).toContain('linear-gradient')
     }
     const root = player.closest<HTMLElement>('.island-root')!
     const previousEdge = root.style.getPropertyValue('--glass-edge-strength')
@@ -1062,6 +1093,12 @@ export const FactoryGlassLightDesktop: StoryObj<typeof meta> = {
   ...FactoryGlassDarkDesktop,
   name: 'Заводское стекло · светлый рабочий стол',
   parameters: { workshop: { height: 620, backdrop: glassTestBackdrop('#dedbd4', '#faf8f2', '#8d949c') } },
+}
+
+export const FactoryLightGlass: StoryObj<typeof meta> = {
+  ...FactoryGlassDarkDesktop,
+  name: 'Светлое стекло · плеер и виджеты',
+  globals: { interfaceTheme: 'glass-light' },
 }
 
 export const LatestDictationNarrow: StoryObj<typeof meta> = {

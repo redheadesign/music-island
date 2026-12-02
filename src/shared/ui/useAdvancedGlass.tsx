@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo } from 'react'
 import { relativeLuminance } from '../lib/accentTheme'
 import { GLASS_SURFACE_IDS, getSurfaceDefaults, normalizeAdvancedGlass, normalizeDesktopLens, usesIslandPlate, type AdvancedGlassOverrides, type DesktopLens, type GlassSurfaceId, type GlassSurfaceSettings } from '../lib/advancedGlass'
 import type { GlassMaterial } from '../lib/glassMaterialTokens'
-import { GlassRefractionFilter, type GlassRefraction } from './GlassRefractionFilter'
+import { GlassRefractionFilter, splitsGlassChannels, type GlassRefraction } from './GlassRefractionFilter'
 import { fitGlassBezel } from './fitGlassBezel'
 
 // Each selector targets an existing surface. Its layout and event ownership
@@ -22,6 +22,10 @@ const surfaces: Record<GlassSurfaceId, string[]> = {
 }
 
 const readingSurface = new Set<GlassSurfaceId>(['usage','localServers','latestDictation','notices'])
+const controlPigment: Partial<Record<GlassSurfaceId, string>> = {
+  transport: '--island-transport-pigment', buttons: '--island-button-pigment',
+  dictationActions: '--island-button-pigment', progressTrack: '--island-track-pigment',
+}
 const isRecorder = (id: GlassSurfaceId) => id === 'dictation' || id === 'dictationActions'
 type Fields = Partial<GlassSurfaceSettings>
 
@@ -34,7 +38,8 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
     declarations.push('--island-reading-ink:' + (relativeLuminance(values.text) > .179 ? '0 0 0' : '255 255 255'))
   }
   if (changed.background || changed.transparency !== undefined) {
-    const pigment = group === 'buttons' && !changed.background ? 'var(--island-button-pigment)' : values.background
+    const token = usesIslandPlate(group) ? '--island-plate-tint' : controlPigment[group]
+    const pigment = changed.background ?? (token ? `var(${token})` : values.background)
     let weight = (100 - values.transparency) + '%'
     if (changed.transparency === undefined) {
       if (usesIslandPlate(group)) weight = 'calc(100% - var(--island-plate-transmission) * 100%)'
@@ -58,8 +63,11 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
     const width = .5 + 1.5 * values.edge / 100
     const strength = changed.rim === undefined ? .13 : values.rim
     const shine = values.highlight / 100
-    const line = `inset 0 0 0 ${width}px rgb(255 255 255 / ${strength}), inset 0 ${width}px rgb(255 255 255 / ${strength * shine})`
+    const line = group === 'progressTrack' || group === 'progressFill'
+      ? `inset 0 0 0 ${width}px rgb(255 255 255 / ${strength}), inset 0 ${width}px rgb(255 255 255 / ${strength * shine})`
+      : `inset var(--island-rim-x) var(--island-rim-y) ${width}px rgb(var(--glass-edge-light-ink) / ${strength * shine}), inset calc(-1 * var(--island-rim-x)) calc(-1 * var(--island-rim-y)) ${width * 1.25}px rgb(var(--glass-edge-shade-ink) / ${strength * .6})`
     if (group === 'transport') declarations.push(`--island-transport-rim:${line}`)
+    else if (group === 'body' || group === 'dictation') declarations.push(`--island-plate-rim:${line}`)
     else declarations.push(`--glass-control-rim:${line}`, `--island-lens-rim:${line}`, 'box-shadow:var(--glass-control-rim)')
   }
   if (group === 'progressTrack') {
@@ -100,13 +108,15 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
     const bodyFrost = settings.body?.frost
     const nativeBodyFrost = bodyFrost === undefined ? frost / 100 : bodyFrost / 32
     if (raw === null) return { attributes: {}, layers: null, regionFrostKey: '', nativeBodyFrost }
-    const root = `[data-interface-theme="glass"][data-advanced-glass-key][data-glass-scope="${scopeId}"]:not([data-reduced-transparency="true"],[data-native-backdrop="unavailable"])`
+    // The owner enables this scope only for a registered glass material. A
+    // palette and light/dark switch can keep the same cached SVG definitions.
+    const root = `[data-interface-theme][data-advanced-glass-key][data-glass-scope="${scopeId}"]:not([data-reduced-transparency="true"],[data-native-backdrop="unavailable"])`
     const filters = new Map<string, GlassRefraction>()
     const rules: string[] = []
     // Share a single normal field across the outer plate and its widgets.
     // Chromium samples each silhouette separately; DWM owns the native ones.
     function refractionFor(bend: number, dispersion: number, compact = false, outer = false) {
-      if (!bend && !dispersion) return 'saturate(1)'
+      if (!bend && !splitsGlassChannels(dispersion, compact)) return 'saturate(1)'
       const key = [bend, dispersion, compact, outer].join('/')
       if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion, depth, compact, outer })
       return 'url("#' + filters.get(key)!.id + '")'

@@ -109,7 +109,7 @@
   place-items: center;
   border: 0;
   border-radius: var(--radius-round);
-  color: var(--accent, #f76100);
+  color: var(--island-track-action-ink, var(--accent, #f76100));
   background: transparent;
   cursor: pointer;
 }

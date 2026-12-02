@@ -6,7 +6,9 @@ import {
 import type { GlassMaterial } from '../../shared/lib/glassMaterial'
 import { serializeAppearancePreset } from '../../shared/lib/appearancePreset'
 import type { AppConfig, Locale } from '../../shared/lib/types'
-import { getUiPrefs, withUiPrefs } from '../../shared/lib/uiPrefs'
+import { getInterfaceTheme, getUiPrefs, withUiPrefs } from '../../shared/lib/uiPrefs'
+import { getDictationAppearance } from '../../shared/lib/dictationAppearance'
+import type { InterfaceThemeId } from '../../shared/lib/interfaceTheme'
 import { RangeSlider } from '../../shared/ui/RangeSlider'
 import { Button, SettingsIconButton, Switch, Textarea } from '../../shared/ui/SettingsControls'
 import { SettingsDisclosure } from '../../shared/ui/SettingsDisclosure'
@@ -75,6 +77,8 @@ export function AdvancedGlassEditor({ config, locale, onChange, scope, base, has
   const prefs = getUiPrefs(config)
   if (prefs.developerMode !== true) return null
   const overrides = normalizeAdvancedGlass(prefs.advancedGlass)
+  const islandTheme = getInterfaceTheme(config)
+  const theme = scope === 'dictation' ? getDictationAppearance(config).materialTheme ?? islandTheme : islandTheme
   const update = (surface: GlassSurfaceId, patch?: SurfaceOverrides) => {
     const next: AdvancedGlassOverrides = { ...overrides }
     if (patch && Object.keys(patch).length) next[surface] = patch
@@ -90,7 +94,7 @@ export function AdvancedGlassEditor({ config, locale, onChange, scope, base, has
       {hasGlass && (scope === 'island' ? islandSections : capsuleSections).map(({ title, surfaces }) => (
         <section key={title.en} className="glass-editor__section" aria-label={title[locale]}>
           <h3>{title[locale]}</h3>
-          {surfaces.map(surface => <SurfaceEditor key={surface} surface={surface} base={base}
+          {surfaces.map(surface => <SurfaceEditor key={surface} surface={surface} base={base} theme={theme}
             locale={locale} saved={overrides[surface]} onChange={next => update(surface, next)}>
             {surface === 'body' && <DesktopGlassSettings config={config} locale={locale} onChange={onChange} />}
           </SurfaceEditor>)}
@@ -131,8 +135,8 @@ function PresetCopy({ config, locale }: Pick<PageProps, 'config' | 'locale'>) {
   </>
 }
 
-function SurfaceEditor({ surface, base, locale, saved = {}, onChange, children }: {
-  surface: GlassSurfaceId; base: GlassMaterial; locale: Locale; saved?: SurfaceOverrides
+function SurfaceEditor({ surface, base, theme, locale, saved = {}, onChange, children }: {
+  surface: GlassSurfaceId; base: GlassMaterial; theme: InterfaceThemeId; locale: Locale; saved?: SurfaceOverrides
   onChange: (next?: SurfaceOverrides) => void
   children?: React.ReactNode
 }) {
@@ -140,7 +144,7 @@ function SurfaceEditor({ surface, base, locale, saved = {}, onChange, children }
   const id = useId()
   const ru = locale === 'ru'
   const title = surfaceNames[surface][locale]
-  const defaults = getSurfaceDefaults(surface, base)
+  const defaults = getSurfaceDefaults(surface, base, theme)
   const custom = Object.keys(saved).length > 0
   const resetField = (field: Field) => {
     const next = { ...saved }

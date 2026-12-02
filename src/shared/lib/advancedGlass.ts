@@ -1,6 +1,6 @@
 import type { GlassMaterial } from './glassMaterialTokens'
 import defaultAppearance from './defaultAppearance.json'
-import { DEFAULT_ISLAND_PLATE_TINT } from './interfaceTheme'
+import { DEFAULT_INTERFACE_THEME, DEFAULT_ISLAND_PLATE_TINT, getInterfaceThemeDefinition, type InterfaceThemeId } from './interfaceTheme'
 
 export interface DesktopLens {
   bend: number
@@ -49,21 +49,21 @@ export interface GlassSurfaceSettings {
 
 export type AdvancedGlassOverrides = Partial<Record<GlassSurfaceId, Partial<GlassSurfaceSettings>>>
 
-const defaultSurfacePaint: Partial<Record<GlassSurfaceId, string>> = {
-  buttons: '#080808',
-  progressTrack: '#0c0f14',
-  progressFill: '#696b71',
-}
-
 const islandPlates = new Set<GlassSurfaceId>(['body', 'usage', 'localServers', 'latestDictation', 'notices', 'dictation'])
 export const usesIslandPlate = (id: GlassSurfaceId) => islandPlates.has(id)
 
-export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial, 'transparency' | 'frost' | 'parallax' | 'highlight' | 'edge'>): GlassSurfaceSettings {
+export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial, 'transparency' | 'frost' | 'parallax' | 'highlight' | 'edge'>, theme: InterfaceThemeId = DEFAULT_INTERFACE_THEME): GlassSurfaceSettings {
   const nested = ['transport', 'buttons', 'progressTrack', 'progressFill'].includes(id)
+  const paint = getInterfaceThemeDefinition(theme).roles ?? {}
+  const pigments: Partial<Record<GlassSurfaceId, string>> = {
+    buttons: paint['--island-button-pigment'], dictationActions: paint['--island-button-pigment'],
+    progressTrack: paint['--island-track-pigment'], transport: paint['--island-transport-pigment'],
+    progressFill: '#696b71',
+  }
   let transparency = base.transparency
-  if (usesIslandPlate(id)) transparency = Math.round(base.transparency * .61)
-  if (id === 'buttons') transparency = 72
-  if (id === 'progressTrack') transparency = 62
+  if (usesIslandPlate(id)) transparency = Math.round(base.transparency * Number(paint['--island-plate-clear-limit'] ?? .61))
+  if (id === 'buttons') transparency = 100 - parseFloat(paint['--island-button-pigment-weight'] ?? '28')
+  if (id === 'progressTrack') transparency = 100 - parseFloat(paint['--island-track-pigment-weight'] ?? '38')
   if (id === 'progressFill') transparency = 0
   return {
     bend: id === 'buttons' ? defaultAppearance.ui.advancedGlass.buttons.bend : 0,
@@ -71,7 +71,8 @@ export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial,
     frost: id === 'buttons' ? defaultAppearance.ui.advancedGlass.buttons.frost : nested ? 0 : Math.round(base.frost * .32 * 10) / 10,
     rim: .13, transparency,
     parallax: base.parallax, highlight: base.highlight, edge: base.edge,
-    background: usesIslandPlate(id) ? DEFAULT_ISLAND_PLATE_TINT : defaultSurfacePaint[id] ?? '#080808', text: '#f4f4f1',
+    background: usesIslandPlate(id) ? paint['--island-plate-tint'] ?? DEFAULT_ISLAND_PLATE_TINT : pigments[id] ?? '#080808',
+    text: (usesIslandPlate(id) && id !== 'body' ? paint['--island-widget-ink'] : paint['--fg-primary']) ?? '#f3f3f3',
     height: 64, radius: 32, textSize: 18, brightness: 100,
   }
 }

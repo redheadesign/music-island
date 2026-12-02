@@ -1,6 +1,4 @@
 .island-glass-optic {
-  --optic-width: var(--glass-edge-width, 1px);
-  --optic-highlight: var(--glass-highlight-strength, .42);
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -21,6 +19,14 @@
   box-shadow: var(--island-plate-rim);
 }
 
+/* An attached player continues into the monitor edge. Extend the paint
+   as well as the sampled glass, so the first visible row has no top rim. */
+.island-glass-optic[data-glass-surface='player']::after {
+  top: calc(0px - var(--island-optic-overhang, 0px));
+  border-radius: var(--island-optic-radius, inherit);
+  background-image: var(--island-reading-veil, none);
+}
+
 .island-glass-optic > svg {
   position: absolute;
   width: 0;
@@ -37,7 +43,7 @@
   inset: calc(0px - var(--island-optic-overhang, 0px)) 0 0;
   box-sizing: border-box;
   border-radius: var(--island-optic-radius, inherit);
-  box-shadow: inset 0 0 0 var(--optic-width) rgb(255 255 255 / calc(.4 * var(--optic-highlight)));
+  box-shadow: none;
 }
 
 /* Glisse's press overlay fades a full-surface radial gradient on release.
@@ -49,11 +55,6 @@
   transition: none;
 }
 
-/* The housing is a reading surface. Only a button receives a resting rim. */
-.island-glass-optic[data-glass-surface='player'] > .lg-glass,
-:not(button) > .island-glass-optic[data-glass-surface='capsule'] > .lg-glass {
-  box-shadow: none;
-}
 .island-glass-optic > .lg-glass::before { content: none; }
 
 /* On the real overlay, DWM produces all background blur. A WebView-wide

@@ -28,7 +28,8 @@ const criticalStories = [
   'organisms-musicmodule--directional-progress', 'organisms-musicmodule--reduced-motion-progress', 'organisms-musicmodule--seek-gesture',
   'molecules-dictationoverlay--glass-classic', 'molecules-dictationoverlay--glass-waves', 'molecules-dictationoverlay--glass-fox',
   'molecules-dictationoverlay--glass-error', 'molecules-dictationoverlay--glass-progress', 'molecules-dictationoverlay--glass-live-text',
-  'molecules-dictationoverlay--live-material-switch',
+  'molecules-dictationoverlay--live-material-switch', 'molecules-dictationoverlay--light-glass-live-text',
+  'screens-island--factory-light-glass',
   'organisms-musicmodule--system-volume', 'screens-dictation--floating-catalog', 'atoms-playbackfeedback--local-heart', 'molecules-dictationoverlay--fox-progress',
   'organisms-islandlayouteditor--inline-layout', 'organisms-islandlayouteditor--full-inline-layout',
   'molecules-dictationoverlay--long-transcription', 'screens-onboarding--custom-shortcut',
@@ -36,6 +37,7 @@ const criticalStories = [
   'screens-onboarding--save-error', 'screens-installnotice--running', 'screens-installnotice--open-failed',
   'screens-island--factory-glass', 'screens-island--advanced-glass-surfaces', 'screens-settings--advanced-surface-editor', 'screens-settings--desktop-glass-effect', 'screens-dictation--advanced-capsule-surface', 'screens-dictation--pinned-recorder-preview',
   'screens-island--glass-optical-surface', 'screens-island--glass-control-lenses', 'screens-island--glass-edge-gesture', 'screens-island--glass-reactive-wave', 'screens-island--glass-playback',
+  'screens-island--cover-matched-actions', 'screens-island--light-cover-matched-actions',
   'screens-island--glass-cool-cover', 'screens-island--glass-without-cover', 'screens-island--glass-widget-reveal', 'screens-island--glass-edge-reduced-motion', 'screens-island--glass-slow-server-reveal',
   'screens-island--glass-background-off', 'screens-island--glass-widget-panels', 'screens-island--factory-glass-widget-panels', 'screens-island--local-servers-actions', 'screens-island--active-wave-with-widgets',
   'organisms-taskbarlayouteditor--glass-catalog', 'screens-bettervoice--signal-route', 'screens-bettervoice--signal-route-narrow',
@@ -87,7 +89,7 @@ try {
       if (id === 'screens-island--glass-without-cover') {
         await checkGlassFrost(page)
       }
-      if (id === 'screens-island--glass-cool-cover' || id === 'screens-island--factory-glass') {
+      if (id === 'screens-island--glass-cool-cover' || id === 'screens-island--factory-glass' || id === 'screens-island--factory-light-glass') {
         await checkGlassReadingTone(page)
       }
       if (id === 'screens-island--glass-cool-cover' || id === 'screens-island--glass-without-cover') {
@@ -96,7 +98,7 @@ try {
       if (id === 'screens-island--glass-widget-panels' || id === 'screens-island--factory-glass-widget-panels') {
         await checkIslandWidgetTransmission(page)
       }
-      if (id === 'molecules-dictationoverlay--glass-live-text') {
+      if (id === 'molecules-dictationoverlay--glass-live-text' || id === 'molecules-dictationoverlay--light-glass-live-text') {
         await checkRecorderContrast(page)
       }
     } catch (error) {

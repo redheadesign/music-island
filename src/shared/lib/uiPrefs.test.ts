@@ -52,6 +52,9 @@ describe('interface theme preferences', () => {
   it('enables the wave in Glass by default and remembers the switch across themes', () => {
     const glass = configWithUi({ interfaceTheme: 'glass' })
     expect(getPlaybackWaveEnabled(glass)).toBe(true)
+    const light = withUiPrefs(glass, { interfaceTheme: 'glass-light' })
+    expect(getInterfaceTheme(JSON.parse(JSON.stringify(light)) as AppConfig)).toBe('glass-light')
+    expect(getPlaybackWaveEnabled(light)).toBe(true)
     expect(getPlaybackWaveEnabled(withUiPrefs(glass, { interfaceTheme: 'classic' }))).toBe(false)
     const disabled = withUiPrefs(glass, { playbackWaveEnabled: false })
     const classic = withUiPrefs(disabled, { interfaceTheme: 'classic' })

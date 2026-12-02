@@ -82,6 +82,10 @@ export const GlassLiveText: Story = {
   ...GlassWaves, name: 'Стекло · потоковый текст на английском',
   args: { ...GlassWaves.args, locale: 'en', status: { ...meta.args.status, phase: 'streaming' }, text: { committed: 'The next meeting starts ', tentative: 'at ten' } },
 }
+export const LightGlassLiveText: Story = {
+  ...GlassLiveText, name: 'Светлое стекло · потоковый текст',
+  args: { ...GlassLiveText.args, interfaceTheme: 'glass-light' },
+}
 
 function MaterialSwitchPreview(args: ComponentProps<typeof DictationOverlayView>) {
   const [glass, setGlass] = useState(false)

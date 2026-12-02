@@ -14,9 +14,11 @@ export function serializeAppearancePreset(config: AppConfig): string {
   const glass = getGlassMaterial(config)
   const capsule = getDictationAppearance(config)
   const capsuleGlass = dictationGlassMaterial(capsule, glass)
+  const themeId = getInterfaceTheme(config)
   const advanced = normalizeAdvancedGlass(ui.advancedGlass)
   const effective = Object.fromEntries(GLASS_SURFACE_IDS.map(id => {
-    const base = getSurfaceDefaults(id, id === 'dictation' || id === 'dictationActions' ? capsuleGlass : glass)
+    const recorder = id === 'dictation' || id === 'dictationActions'
+    const base = getSurfaceDefaults(id, recorder ? capsuleGlass : glass, recorder ? capsule.materialTheme ?? themeId : themeId)
     return [id, Object.fromEntries(GLASS_SURFACE_FIELDS[id].map(field => {
       // Artwork, track placement and compact mode resolve these at paint time.
       const automatic = ['background', 'text', 'height', 'textSize', 'radius'].includes(field)
@@ -29,7 +31,6 @@ export function serializeAppearancePreset(config: AppConfig): string {
   const islandLayout = getIslandLayout(config)
   const islandShader = normalizeIslandShader(ui.islandShader)
   const palette = getInterfacePaletteStyle(config)
-  const themeId = getInterfaceTheme(config)
   return JSON.stringify({
     format: 'music-island.appearance', version: 1,
     island: {

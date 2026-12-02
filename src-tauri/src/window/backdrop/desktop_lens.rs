@@ -90,6 +90,10 @@ pub(crate) struct LensLayout {
     pub top: i32,
     pub width: u32,
     pub height: u32,
+    // Fractional physical origin inside the integer capture and true CSS box
+    // size. The window/crop still use whole pixels; the silhouette does not.
+    optical_box: [f32; 4],
+    open_top: bool,
     pub radii: [f32; 4],
     pub bend: f32,
     center_strength: f32,
@@ -127,6 +131,8 @@ impl LensLayout {
             top: 0,
             width: band_width as u32,
             height: (height.min(320.0) * scale).round().clamp(1.0, 1024.0) as u32,
+            optical_box: [0.; 4],
+            open_top: false,
             radii: [0.0; 4],
             bend: 0.0,
             center_strength: 0.0,
@@ -144,22 +150,31 @@ impl LensLayout {
         scale: f64,
         global_frost: f64,
         lens: DesktopLensSettings,
+        is_body: bool,
     ) -> Self {
         let physical = region.physical(scale, global_frost);
         let bend = region.bend.unwrap_or(lens.bend);
+        let left = physical.left.floor();
+        let top = physical.top.floor();
         Self {
-            left: physical.left.round() as i32,
-            top: physical.top.round() as i32,
-            width: physical.width.round() as u32,
-            height: physical.height.round() as u32,
+            left: left as i32,
+            top: top as i32,
+            width: ((physical.left + physical.width).ceil() - left) as u32,
+            height: ((physical.top + physical.height).ceil() - top) as u32,
+            optical_box: [
+                (physical.left - left) as f32,
+                (physical.top - top) as f32,
+                physical.width as f32,
+                physical.height as f32,
+            ],
+            open_top: is_body && physical.radii[0] == 0. && physical.radii[1] == 0.,
             radii: physical.radii.map(|value| value as f32),
             bend: bend * (24.0 * scale as f32).min(36.0),
             center_strength: 0.36 * bend * lens.depth,
             side_strength: if region.compact_optics {
                 0.
             } else {
-                (0.60 * bend * (physical.width.round() / physical.height.round().max(1.0)) as f32)
-                    .min(0.85)
+                (0.60 * bend * (physical.width / physical.height.max(1.0)) as f32).min(0.85)
             },
             dispersion: region.dispersion.unwrap_or(lens.dispersion)
                 * (6.0 * scale as f32).min(10.0),
@@ -178,25 +193,32 @@ impl LensLayout {
         tex_height: u32,
         crop_top: i32,
     ) -> ShaderConstants {
+        let [dx, dy, width, height] = self.optical_box;
+        let x = x as f32 + dx;
+        let y = y as f32 + dy;
         [
-            self.width as f32,
-            self.height as f32,
-            x as f32,
-            y as f32,
+            width,
+            height,
+            x,
+            y,
             1. / tex_width as f32,
             1. / tex_height as f32,
-            (origin.x + x) as f32,
-            (origin.y + y) as f32,
+            origin.x as f32 + x,
+            origin.y as f32 + y,
             self.radii[0],
             self.radii[1],
             self.radii[2],
             self.radii[3],
             self.bend,
             self.dispersion,
-            (crop_top + origin.y + y) as f32,
+            if self.open_top {
+                0.
+            } else {
+                (crop_top + origin.y) as f32 + y
+            },
             self.opacity,
-            2. / self.width as f32,
-            2. / self.height as f32,
+            2. / width,
+            2. / height,
             self.center_strength,
             self.side_strength,
         ]
@@ -216,14 +238,14 @@ impl LensScene {
         frost: f64,
         settings: DesktopLensSettings,
     ) -> Option<Self> {
-        let body = LensLayout::new(regions.get(settings.region)?, scale, frost, settings);
+        let body = LensLayout::new(regions.get(settings.region)?, scale, frost, settings, true);
         validate_size(body).ok()?;
         let mut scene = Self {
             bounds: body,
             surfaces: Vec::with_capacity(regions.len()),
         };
         for (index, region) in regions.iter().enumerate() {
-            let part = LensLayout::new(region, scale, frost, settings);
+            let part = LensLayout::new(region, scale, frost, settings, index == settings.region);
             if validate_size(part).is_err() {
                 continue;
             }
@@ -331,10 +353,10 @@ impl LensDevice {
                 .OMSetRenderTargets(Some(&[Some(target.clone())]), None);
             self.context.OMSetBlendState(&self.blend, None, u32::MAX);
             self.context.RSSetViewports(Some(&[D3D11_VIEWPORT {
-                TopLeftX: data[2],
-                TopLeftY: data[3],
-                Width: data[0],
-                Height: data[1],
+                TopLeftX: data[2].floor(),
+                TopLeftY: data[3].floor(),
+                Width: (data[2] + data[0]).ceil() - data[2].floor(),
+                Height: (data[3] + data[1]).ceil() - data[3].floor(),
                 MaxDepth: 1.,
                 ..Default::default()
             }]));

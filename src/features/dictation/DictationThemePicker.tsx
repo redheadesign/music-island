@@ -3,7 +3,7 @@ import { ColorSwatches } from '../../shared/ui/ColorSwatches'
 import { Switch } from '../../shared/ui/SettingsControls'
 import { Check } from '../../shared/ui/SettingsIcons'
 import type { GlassMaterial } from '../../shared/lib/glassMaterial'
-import { INTERFACE_THEMES, INTERFACE_THEME_IDS, type InterfaceThemeId } from '../../shared/lib/interfaceTheme'
+import { INTERFACE_THEMES, INTERFACE_THEME_IDS, isGlassTheme, type InterfaceThemeId } from '../../shared/lib/interfaceTheme'
 import { AppearanceChoices } from '../settings/AppearanceChoices'
 import { GlassMaterialSettings } from '../settings/GlassMaterialSettings'
 import { DEFAULT_DICTATION_GLASS, dictationGlassMaterial, dictationThemes, dictationPalettes, dictationPaletteSwatches, type DictationAppearance } from '../../shared/lib/dictationAppearance'
@@ -43,10 +43,10 @@ export function DictationThemePicker({ value, islandGlass, onChange, locale, chi
         ]}
         onChange={mode => patch({
           materialTheme: mode === 'island' ? undefined : mode,
-          ...(mode === 'glass' && !value.glassMaterial && { glassMaterial: islandGlass }),
+          ...(isGlassTheme(mode) && !value.glassMaterial && { glassMaterial: islandGlass }),
         })}
       />
-      {value.materialTheme === 'glass' && <GlassMaterialSettings
+      {isGlassTheme(value.materialTheme) && <GlassMaterialSettings
         locale={locale} material={dictationGlassMaterial(value, islandGlass)} defaults={DEFAULT_DICTATION_GLASS}
         onChange={glassMaterial => patch({ glassMaterial })}
       />}

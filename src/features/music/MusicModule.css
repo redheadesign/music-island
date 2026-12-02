@@ -118,7 +118,7 @@
   color: var(--island-glass-ink);
 }
 @media (hover: hover) {
-  [data-interface-theme='glass'] .media-navigation-button:enabled:hover { color: white; }
+  [data-interface-theme='glass'] .media-navigation-button:enabled:hover { color: var(--island-navigation-hover, white); }
 }
 [data-interface-theme='glass'] .media-navigation-button:enabled:active { opacity: .72; }
 [data-interface-theme='glass'] .media-navigation-button:focus-visible {

@@ -5,6 +5,11 @@ import sideBezel from './glass-side-bezel.png?inline'
 
 export type GlassRefraction = { id: string; bend: number; dispersion: number; depth: number; compact?: boolean; outer?: boolean }
 
+// Below this subpixel separation Chromium can reuse a single achromatic ray.
+export function splitsGlassChannels(dispersion: number, compact: boolean) {
+  return dispersion >= (compact ? .1 : .05)
+}
+
 /** Source coordinates match the native lens: q = 2uv - 1 and the dome map
  * stores .5 - .5q * max(0, 1 - dot(q, q))² in its red and green channels.
  * The circular bezel ramps its inward normal smoothly over its outer 30%.
@@ -23,7 +28,7 @@ export function GlassRefractionFilter({ id, bend, dispersion, depth, compact = f
   const source = centerStrength ? 'curved' : 'SourceGraphic'
   // The factory RGB spread is below a tenth of a pixel on a 48px button
   // and a quarter on the progress track. Skip three channel passes there.
-  const split = dispersion >= (compact ? .1 : .05)
+  const split = splitsGlassChannels(dispersion, compact)
   return <filter id={id} x="0%" y="0%" width="100%" height="100%" primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
     {centerStrength > 0 && <>
       <feImage href={dome} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="dome" />

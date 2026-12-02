@@ -11,10 +11,10 @@
     animation: like-heartbeat var(--heart-duration, calc(var(--motion-unit) * 36)) cubic-bezier(.24,.72,.31,1) 1;
   }
   @keyframes like-heartbeat {
-    0% { fill: currentColor; color: var(--accent); transform: perspective(90px) rotateY(0) scale(.91); }
+    0% { fill: currentColor; color: var(--island-track-action-ink, var(--accent)); transform: perspective(90px) rotateY(0) scale(.91); }
     17% { transform: perspective(90px) rotateY(0) scale(1.21); }
     32% { transform: perspective(90px) rotateY(0) scale(.96); }
     49% { transform: perspective(90px) rotateY(32deg) scale(1.13); }
-    100% { fill: currentColor; color: var(--accent); transform: perspective(90px) rotateY(360deg) scale(1); }
+    100% { fill: currentColor; color: var(--island-track-action-ink, var(--accent)); transform: perspective(90px) rotateY(360deg) scale(1); }
   }
 }

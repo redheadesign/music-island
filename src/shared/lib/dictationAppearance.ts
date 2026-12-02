@@ -1,6 +1,6 @@
 import type { AppConfig } from './types'
 import { DEFAULT_GLASS_MATERIAL, normalizeGlassMaterial, type GlassMaterial } from './glassMaterial'
-import { isInterfaceThemeId, type InterfaceThemeId } from './interfaceTheme'
+import { isGlassTheme, isInterfaceThemeId, type InterfaceThemeId } from './interfaceTheme'
 import { getUiPrefs } from './uiPrefs'
 import { normalizeDictationShader, shaderOverrides, type DictationShaderTuning } from './shaderTuning'
 
@@ -27,7 +27,7 @@ export const DEFAULT_DICTATION_GLASS: Readonly<GlassMaterial> = {
 }
 
 export function dictationGlassMaterial(appearance: DictationAppearance, islandGlass: GlassMaterial): GlassMaterial {
-  return appearance.materialTheme === 'glass' ? appearance.glassMaterial ?? DEFAULT_DICTATION_GLASS : islandGlass
+  return isGlassTheme(appearance.materialTheme) ? appearance.glassMaterial ?? DEFAULT_DICTATION_GLASS : islandGlass
 }
 
 function choice<T extends string>(value: unknown, options: readonly T[], fallback: T): T {

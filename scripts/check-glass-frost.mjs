@@ -41,7 +41,9 @@ export async function checkGlassReadingTone(page) {
   const track = await page.locator('.progress-track').boundingBox()
   assert.ok(card && track, 'Expected the expanded player and seek control')
   const text = page.locator('.progress-content--track')
+  const isLight = await text.evaluate(el => el.closest('[data-interface-theme]')?.dataset.interfaceTheme === 'glass-light')
   const ink = await text.evaluate(element => getComputedStyle(element).color.match(/[\d.]+/g).slice(0, 3).map(Number))
+  const half = isLight && await page.addStyleTag({ content: '.progress-fill { width:50%!important; transition:none!important } .progress-content { visibility:hidden!important }' })
   const background = await page.addStyleTag({ content: '.island-feedback__ambient { visibility: hidden }' })
   try {
     const samples = []
@@ -57,13 +59,17 @@ export async function checkGlassReadingTone(page) {
       const tone = await sample(card.x + 24, card.y + 37)
       samples.push(luminance(tone))
       assert.ok(Math.max(...tone) - Math.min(...tone) < 12, 'Neutral backdrop picked up a colored cast')
-      const rail = await sample(track.x + track.width * .78, track.y + 10)
-      const ratio = (luminance(ink) + .05) / (luminance(rail) + .05)
-      assert.ok(ratio >= 4.5, `Track text on ${color}: ${ratio.toFixed(2)}:1`)
+      for (const fraction of isLight ? [.22, .78] : [.78]) {
+        const rail = await sample(track.x + track.width * fraction, track.y + (isLight ? track.height / 2 : 10))
+        const a = luminance(ink), b = luminance(rail)
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
+        assert.ok(ratio >= 4.5, `Track text at ${fraction} on ${color}: ${ratio.toFixed(2)}:1`)
+      }
     }
     assert.ok(samples[0] > .002, 'The clear material crushes the dark background to black')
     assert.ok(samples[1] - samples[0] > .075, 'The glass does not transmit enough of the background tone')
   } finally {
+    if (half) await half.evaluate(element => element.remove())
     await background.evaluate(element => element.remove())
   }
 }
@@ -233,15 +239,16 @@ async function checkLabelContrast(label, name) {
   const backing = await pixels(await label.screenshot({style:'* { -webkit-text-fill-color: transparent !important }'}))
   const contrasts = []
   for (let i=0; i<shown.length; i+=3) {
-    if (shown[i] - backing[i] < 30) continue
+    if (Math.abs(shown[i] - backing[i]) < 30) continue
     const base = backing.subarray(i,i+3)
     const ink = [r,g,b].map((v,index) => base[index]+(v-base[index])*a*opacity)
-    contrasts.push((luminance(ink)+.05)/(luminance(base)+.05))
+    const inkLum = luminance(ink), baseLum = luminance(base)
+    contrasts.push((Math.max(inkLum,baseLum)+.05)/(Math.min(inkLum,baseLum)+.05))
   }
   assert.ok(contrasts.length>=4, `Missing visible letters in ${name}`)
   contrasts.sort((x,y)=>x-y)
   const contrast=contrasts[Math.floor(contrasts.length*.5)]
-  assert.ok(contrast>=4.5, `${name} foreground on white desktop: ${contrast.toFixed(2)}:1`)
+  assert.ok(contrast>=4.5, `${name} foreground contrast: ${contrast.toFixed(2)}:1`)
 }
 
 // Small dictated text must remain readable over a bright document, including
@@ -250,7 +257,8 @@ export async function checkRecorderContrast(page) {
   const stage = page.locator('.workshop-stage')
   const originalStyle = await stage.getAttribute('style')
   try {
-    await stage.evaluate(el => el.style.setProperty('background', '#fff', 'important'))
+    const lightGlass = await page.locator('.dictation-overlay').getAttribute('data-interface-theme') === 'glass-light'
+    await stage.evaluate((el, color) => el.style.setProperty('background', color, 'important'), lightGlass ? '#121212' : '#fff')
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const overlay = page.locator('.dictation-overlay')
     const phrase = overlay.locator('.dictation-overlay__text')

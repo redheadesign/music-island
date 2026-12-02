@@ -289,6 +289,69 @@ fn sidewalls_displace_vertical_coordinates_locally_at_desktop_dpis() -> Result<(
 }
 
 #[test]
+fn fractional_rims_cover_physical_pixels_and_the_flush_roof_preserves_the_background() -> Result<()>
+{
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let plate = BackdropRegion {
+        left: 20.25,
+        top: 0.,
+        width: 120.,
+        height: 74.,
+        radii: [0., 0., 16., 16.],
+        ..surfaces().remove(0)
+    };
+    let widget = BackdropRegion {
+        left: 32.25,
+        top: 88.25,
+        width: 84.,
+        height: 46.,
+        radii: [12.; 4],
+        ..plate.clone()
+    };
+    for scale in [1., 1.25, 1.5, 2.] {
+        let render = |bend| {
+            let lens = DesktopLensSettings {
+                bend,
+                depth: 0.42,
+                ..settings()
+            };
+            let scene =
+                LensScene::from_regions(&[plate.clone(), widget.clone()], scale, 0., lens).unwrap();
+            let width = scene.bounds.width as usize;
+            let offset = (scene.bounds.left, scene.bounds.top);
+            Ok::<_, windows::core::Error>((
+                render_coordinates_at(&gpu, scene, POINT { x: 11, y: 7 })?,
+                width,
+                offset,
+            ))
+        };
+        let (clear, w, offset) = render(0.)?;
+        let (bent, _, _) = render(0.58)?;
+        let at = |x: usize, y: usize| y * w + x;
+        // The left side cuts the first pixel at its true fractional origin.
+        // Geometry is never rounded to the closest device pixel.
+        let left_alpha = (255. * (1. - (plate.left * scale).fract())).round() as i32;
+        assert!((i32::from(bent[at(0, (22. * scale) as usize)][3]) - left_alpha).abs() <= 2);
+        // Top edge stays open even when the OS crop starts below monitor y=0.
+        for x in (36. * scale) as usize..(84. * scale) as usize {
+            assert_eq!(bent[at(x, 0)], clear[at(x, 0)]);
+            assert_eq!(bent[at(x, 0)][3], 255);
+        }
+        let wx = (widget.left * scale).floor() as i32 - offset.0;
+        let wy = (widget.top * scale).floor() as i32 - offset.1;
+        let widget_alpha = (255. * (1. - (widget.left * scale).fract())).round() as i32;
+        let flank = at(wx as usize, wy as usize + (20. * scale) as usize);
+        assert!((i32::from(bent[flank][3]) - widget_alpha).abs() <= 2);
+        let corner = at(wx as usize, wy as usize);
+        assert_eq!(bent[corner], [0; 4]);
+        let roof = at(wx as usize + (42. * scale) as usize, wy as usize + 2);
+        assert!(bent[roof][1] > clear[roof][1] + 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn compiled_lens_keeps_the_single_or_three_tap_sampling_budget() -> Result<()> {
     use windows::Win32::Graphics::Direct3D::Fxc::D3DDisassemble;
     let shader = compile_shader(s!("pixel"), s!("ps_4_0"))?;

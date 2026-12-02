@@ -53,8 +53,7 @@
         "bend": 0,
         "dispersion": 0,
         "frost": 5.7,
-        "transparency": 82,
-        "background": "#161616"
+        "transparency": 82
       },
       "progressTrack": {
         "bend": 0.16,

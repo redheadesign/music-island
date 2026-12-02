@@ -12,7 +12,7 @@ const UI_PREFS_KEY: &str = "ui";
 const INTERFACE_THEME_KEY: &str = "interfaceTheme";
 const GLASS_DEFAULT_MARKER: &str = "interfaceThemeGlassDefaultApplied";
 const STOCK_GLASS_MARKER: &str = "islandGlassPresetRevision";
-const STOCK_GLASS_REVISION: u64 = 2;
+const STOCK_GLASS_REVISION: u64 = 3;
 const DEFAULT_INTERFACE_THEME: &str = "glass";
 const PLAYBACK_WAVE_KEY: &str = "playbackWaveEnabled";
 
@@ -41,17 +41,18 @@ fn apply_stock_glass_once(ui: &mut Map<String, Value>) -> bool {
     if revision == 0 {
         migrate_legacy_glass(ui, defaults);
     }
-    if ui.get("glassMaterial") == Some(&json!({
+    if revision < 2 && ui.get("glassMaterial") == Some(&json!({
         "transparency": 100, "frost": 20, "parallax": 100, "highlight": 42, "edge": 50
     })) {
         ui.insert("glassMaterial".into(), defaults["glassMaterial"].clone());
     }
     if let Some(surfaces) = ui.get_mut("advancedGlass").and_then(Value::as_object_mut) {
-        for (surface, previous) in [
-            ("buttons", json!({ "frost": 5.5 })),
-            ("transport", json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259" })),
+        for (generation, surface, previous) in [
+            (2, "buttons", json!({ "frost": 5.5 })),
+            (2, "transport", json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259" })),
+            (3, "transport", json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#161616" })),
         ] {
-            if surfaces.get(surface) == Some(&previous) {
+            if revision < generation && surfaces.get(surface) == Some(&previous) {
                 surfaces.insert(surface.into(), defaults["advancedGlass"][surface].clone());
             }
         }
@@ -353,7 +354,7 @@ impl AppConfig {
         matches!(self.media.protocol, MediaProtocol::YandexDirect)
             && self.media.direct_yandex_consent
             && !self.appearance.reduced_motion
-            && preference(INTERFACE_THEME_KEY).and_then(Value::as_str).unwrap_or(DEFAULT_INTERFACE_THEME) == "glass"
+            && matches!(preference(INTERFACE_THEME_KEY).and_then(Value::as_str).unwrap_or(DEFAULT_INTERFACE_THEME), "glass" | "glass-light")
             && preference(PLAYBACK_WAVE_KEY).and_then(Value::as_bool) == Some(true)
     }
 }
@@ -625,6 +626,25 @@ mod tests {
     }
 
     #[test]
+    fn both_glass_tones_inherit_factory_transport_pigment_after_upgrade() {
+        let factory = serde_json::json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#161616" });
+        for customized in [false, true] {
+            let mut config = AppConfig::default();
+            let ui = config.plugins.ui_preferences_mut();
+            ui.insert(STOCK_GLASS_MARKER.into(), 2.into());
+            ui.insert(INTERFACE_THEME_KEY.into(), "glass-light".into());
+            let mut transport = factory.clone();
+            if customized { transport["frost"] = 9.into(); }
+            ui["advancedGlass"]["transport"] = transport.clone();
+            assert!(apply_stock_glass_once(ui));
+            let expected = if customized { transport } else { appearance_defaults().ui["advancedGlass"]["transport"].clone() };
+            assert_eq!(ui["advancedGlass"]["transport"], expected);
+            assert_eq!(ui[INTERFACE_THEME_KEY], "glass-light");
+            assert!(!apply_stock_glass_once(ui));
+        }
+    }
+
+    #[test]
     fn legacy_light_island_profiles_load_in_dark() {
         let theme: Theme = serde_json::from_value(serde_json::json!("soft-light")).unwrap();
         assert_eq!(serde_json::to_value(theme).unwrap(), "liquid-glass-dark");
@@ -632,7 +652,7 @@ mod tests {
 
     #[test]
     fn retired_glass_controls_clear_on_an_already_migrated_profile() {
-        for theme in ["classic", "glass"] {
+        for theme in ["classic", "glass", "glass-light"] {
             let mut config = AppConfig::default();
             let ui = config.plugins.ui_preferences_mut();
             ui.insert(INTERFACE_THEME_KEY.into(), theme.into());
@@ -808,6 +828,8 @@ mod tests {
             assert_eq!(config.plugins.settings[UI_PREFS_KEY][PLAYBACK_WAVE_KEY], expected);
             assert_eq!(config.allows_playback_bass(), direct && expected);
             assert!(!config.migrate_interface_preferences());
+            config.plugins.ui_preferences_mut().insert(INTERFACE_THEME_KEY.into(), "glass-light".into());
+            assert_eq!(config.allows_playback_bass(), direct && expected);
             config.media.direct_yandex_consent = false;
             assert!(!config.allows_playback_bass());
         }

@@ -17,10 +17,12 @@
   --glass-sheen: linear-gradient(var(--glass-light-angle, 165deg), rgb(var(--glass-ink) / calc(.13 * var(--glass-highlight))), transparent var(--glass-light-spread, 57%));
   --glass-selection-sheen: linear-gradient(calc(var(--glass-light-angle, 165deg) - 9deg), rgb(255 255 255 / calc(.44 * var(--glass-highlight))), transparent var(--glass-light-spread, 57%), rgb(255 255 255 / calc(.20 * var(--glass-highlight))));
   --glass-control-sheen: linear-gradient(calc(var(--glass-light-angle, 165deg) - 6deg), rgb(255 255 255 / calc(.42 * var(--glass-highlight))), rgb(255 255 255 / calc(.08 * var(--glass-highlight))) calc(var(--glass-light-spread, 57%) * .84), transparent var(--glass-light-spread, 57%), rgb(255 255 255 / calc(.18 * var(--glass-highlight))));
-  --glass-contour: linear-gradient(calc(var(--glass-light-angle, 165deg) - 19deg), rgb(255 255 255 / .53), rgb(255 255 255 / .14) 29%, rgb(255 255 255 / .045) 53%, rgb(255 255 255 / .12) 75%, rgb(255 255 255 / .35));
+  --glass-edge-light-ink: 255 255 255;
+  --glass-edge-shade-ink: 0 0 0;
+  --glass-contour: linear-gradient(calc(var(--glass-light-angle, 165deg) - 19deg), rgb(var(--glass-edge-light-ink) / .16), transparent 34% 64%, rgb(var(--glass-edge-light-ink) / .09));
   --glass-light-peak: rgb(255 255 255 / .82);
   --glass-panel-rim: inset 0 1px rgb(255 255 255 / calc(.18 * var(--glass-highlight)));
-  --glass-control-rim: inset 0 var(--glass-edge-width) rgb(255 255 255 / calc(.44 * var(--glass-highlight))), inset 0 calc(0px - var(--glass-edge-width)) rgb(255 255 255 / calc(.16 * var(--glass-highlight)));
+  --glass-control-rim: var(--island-plate-rim);
   /* Independent silhouettes share the same desktop transmission. A neutral
      veil behind small text preserves its contrast on a bright document. */
   --glass-transparency: var(--glass-transparency-strength, .55);
@@ -34,7 +36,7 @@
   --glass-reading-secondary: #eeeee9;
   --glass-edge-width: calc(.5px + 1.5px * var(--glass-edge-strength, .5));
   /* At full strength the desktop supplies 61% of the open plate. */
-  --island-plate-transmission: calc(.61 * var(--glass-transparency));
+  --island-plate-transmission: calc(var(--island-plate-clear-limit, .61) * var(--glass-transparency));
   --island-plate-fill: color-mix(in srgb, var(--island-plate-tint), transparent calc(var(--island-plate-transmission) * 100%));
   /* Buttons on a frosted plane only add tint and a specular edge. Cap the
      combined transmission behind labels, regardless of the desktop color. */
@@ -45,9 +47,10 @@
   --island-rim-direction: calc(var(--glass-light-angle, 165deg) - 197deg);
   --island-rim-x: calc(var(--glass-edge-width) * cos(var(--island-rim-direction)));
   --island-rim-y: calc(var(--glass-edge-width) * sin(var(--island-rim-direction)));
-  --island-plate-rim: inset 0 0 0 1px rgb(247 248 255 / calc(.50 * var(--glass-highlight))),
-    inset calc(.95 * var(--island-rim-x)) calc(.98 * var(--island-rim-y)) rgb(250 252 255 / min(.86, 1.16 * var(--glass-highlight))),
-    inset calc(-.52 * var(--island-rim-x)) calc(-1.28 * var(--island-rim-y)) rgb(18 24 35 / calc(.60 * var(--glass-highlight)));
+  /* The refracted background supplies edge colour. These two feathered
+     reflections move that colour gently towards the light and shade. */
+  --island-plate-rim: inset var(--island-rim-x) var(--island-rim-y) calc(1.05 * var(--glass-edge-width)) rgb(var(--glass-edge-light-ink) / calc(.31 * var(--glass-highlight))),
+    inset calc(-.7 * var(--island-rim-x)) calc(-.7 * var(--island-rim-y)) calc(1.3 * var(--glass-edge-width)) rgb(var(--glass-edge-shade-ink) / calc(.24 * var(--glass-highlight)));
   --island-plate-shadow: 0 5px 15px rgb(0 0 0 / .15);
   --island-button-pigment: rgb(8 8 8);
   --island-button-pigment-weight: 28%;
@@ -91,6 +94,10 @@
 
 /* Resolve registry roles after the base material and before accessibility rules. */
 @interface-theme-roles;
+
+[data-interface-theme='glass-light'] {
+  color-scheme: light;
+}
 
 /* The native theme attribute and the media query cover the island and its previews. */
 [data-interface-theme='glass'][data-reduced-transparency='true'] {

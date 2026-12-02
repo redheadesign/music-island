@@ -39,7 +39,9 @@ float4 pixel(float4 position : SV_POSITION) : SV_TARGET {
     float2 inner = bodySize * .5 - radius;
     float2 q = abs(p) - inner;
     float shapeEdge = min(max(q.x, q.y), 0) + length(max(q, 0)) - radius;
-    float coverage = saturate(.5 - shapeEdge);
+    // Integrate the signed distance across a device pixel. Diagonal arcs
+    // span a wider projected footprint than the horizontal and vertical sides.
+    float coverage = saturate(.5 - shapeEdge / max(1., fwidth(shapeEdge)));
     if (coverage <= 0) return 0;
     // Spread stronger optics over a wider bevel. Keep the falloff shallower
     // than one source pixel per screen pixel, so the mapping cannot reverse
