@@ -532,7 +532,13 @@ export const LightCoverMatchedActions: StoryObj<typeof meta> = {
     await CoverMatchedActions.play!(context)
     if (matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches) return
     const track = within(context.canvasElement).getByRole('slider', { name: 'Seek track' })
-    await expect(getComputedStyle(track).backgroundColor).toMatch(/(?:\/|,)\s*0?\.28\)$/)
+    const paint = getComputedStyle(track)
+    const pigmentWeight = parseFloat(paint.getPropertyValue('--island-track-pigment-weight')) / 100
+    const sample = context.canvasElement.ownerDocument.createElement('canvas').getContext('2d')!
+    sample.fillStyle = paint.backgroundColor
+    sample.fillRect(0, 0, 1, 1)
+    const alpha = sample.getImageData(0, 0, 1, 1).data[3]
+    await expect(alpha).toBe(Math.round(pigmentWeight * 255))
   },
 }
 export const GlassCoolCover: StoryObj<typeof meta> = {

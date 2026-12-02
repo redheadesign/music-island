@@ -60,7 +60,7 @@ export const INTERFACE_THEMES = {
       '--fg-on-solid': '#ffffff',
       '--focus-ring': '2px solid #252528',
       '--island-plate-tint': '#ffffff',
-      '--island-plate-clear-limit': '.28',
+      '--island-plate-clear-limit': '.40',
       '--island-opaque-control': '#d4d4d8',
       '--island-opaque-control-hover': '#b8b8bf',
       '--island-opaque-control-pressed': '#9e9ea6',
