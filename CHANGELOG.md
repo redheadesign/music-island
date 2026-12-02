@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.0 — 2026-12-02
+
+- Choose light or dark Glass in Settings. Both appearances extend to widgets and playback controls. Dark Glass is the default.
+- Glass refracts the desktop through the center and along the sides, and meets the top of the screen with a clean edge.
+- The playback strip, liked heart and My Wave clear button follow the cover colour. Windows high-contrast mode keeps its system colours.
+- The island layout editor does less work during scrolling, resizing and dragging.
+- The island opens with system glass available immediately. The GPU lens reuses captured pixels when widgets appear, and distant widgets use system blur.
+- Dictation uses its bundled speech runtime when Windows has already loaded a different version.
+
 ## 3.3.2 — 2026-12-01
 
 - The active My Wave selection takes its own row above Local servers and the latest transcript.
