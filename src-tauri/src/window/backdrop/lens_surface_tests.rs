@@ -43,8 +43,6 @@ fn a_busy_capture_retains_only_the_presented_silhouettes_still_in_place() {
     let scene = |regions: &[BackdropRegion]| LensScene::from_regions(regions, 1.5, 0.6, settings()).unwrap();
     let body = scene(&regions[..1]);
     let all = scene(&regions);
-    assert!(all.bounds.extends_beyond(body.bounds));
-    assert!(!body.bounds.extends_beyond(all.bounds));
     assert!(all.retains(&body.surfaces), "a new widget must not flash the player");
     let mut fading = regions.clone();
     fading[1].opacity = 0.6;
@@ -111,7 +109,7 @@ fn shared_crop_respects_overrides_and_keeps_distant_widgets_on_the_system_materi
 }
 
 #[test]
-fn snapshot_keeps_previously_covered_surfaces_when_a_widget_appears_later() {
+fn cached_crop_keeps_the_player_and_nearby_widget_when_a_far_widget_appears() {
     let mut regions = surfaces();
     regions.push(BackdropRegion {
         top: 220.,
@@ -121,10 +119,7 @@ fn snapshot_keeps_previously_covered_surfaces_when_a_widget_appears_later() {
         &regions,
         2.,
         0.,
-        DesktopLensSettings {
-            snapshot: true,
-            ..settings()
-        },
+        settings(),
     )
     .unwrap();
     assert_eq!(scene.surfaces.len(), 3);
@@ -138,11 +133,11 @@ fn snapshot_keeps_previously_covered_surfaces_when_a_widget_appears_later() {
         Width: 2560,
         Height: 1440,
     };
-    let frozen = scene
-        .inside_snapshot(POINT { x: 40, y: 25 }, crop, monitor)
+    let covered = scene
+        .inside_crop(POINT { x: 40, y: 25 }, crop, monitor)
         .unwrap();
     assert_eq!(
-        frozen
+        covered
             .surfaces
             .iter()
             .map(|(index, _)| *index)
@@ -151,14 +146,14 @@ fn snapshot_keeps_previously_covered_surfaces_when_a_widget_appears_later() {
     );
     assert_eq!(
         (
-            frozen.bounds.left,
-            frozen.bounds.width,
-            frozen.bounds.height
+            covered.bounds.left,
+            covered.bounds.width,
+            covered.bounds.height
         ),
         (16, 120, 132)
     );
     assert!(scene
-        .inside_snapshot(POINT { x: 800, y: 200 }, crop, monitor)
+        .inside_crop(POINT { x: 800, y: 200 }, crop, monitor)
         .is_none());
 }
 

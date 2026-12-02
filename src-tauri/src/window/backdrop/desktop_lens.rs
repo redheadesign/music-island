@@ -1,9 +1,12 @@
 //! A single WGC session feeds a bounded GPU crop and a transparent swapchain.
 //! Each visible silhouette uses its own viewport and optical parameters.
 use super::super::geometry::{lens_blur_sigma, BackdropRegion, DesktopLensSettings};
-use std::sync::{
-    mpsc::{self, Sender},
-    Arc, Mutex, TryLockError, Weak,
+use std::{
+    sync::{
+        mpsc::{self, Sender},
+        Arc, Mutex, TryLockError, Weak,
+    },
+    time::{Duration, Instant},
 };
 use windows::{
     core::{self, s, Interface, Result},
@@ -54,6 +57,7 @@ pub(crate) const LENS_RETRY: u32 = WM_APP + 0x47;
 pub(crate) const LENS_PRESENT_TIMER: usize = 0x4d49_4c50;
 const CAPTURE_BUFFERS: i32 = 2;
 const FRAME_INTERVAL: i64 = 160_000; // 16 ms, in 100 ns ticks
+const REVEAL_CROP_HOLD: Duration = Duration::from_millis(250);
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const SAMPLE: DXGI_SAMPLE_DESC = DXGI_SAMPLE_DESC {
     Count: 1,
@@ -106,12 +110,6 @@ pub(crate) struct LensLayout {
 }
 
 impl LensLayout {
-    fn extends_beyond(self, other: Self) -> bool {
-        self.left < other.left || self.top < other.top
-            || self.left + self.width as i32 > other.left + other.width as i32
-            || self.top + self.height as i32 > other.top + other.height as i32
-    }
-
     fn union(self, other: Self) -> Self {
         let left = self.left.min(other.left);
         let top = self.top.min(other.top);
@@ -234,6 +232,7 @@ impl LensLayout {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LensScene {
     pub bounds: LensLayout,
+    body: usize,
     pub surfaces: Vec<(usize, LensLayout)>,
 }
 
@@ -258,6 +257,7 @@ impl LensScene {
         validate_size(body).ok()?;
         let mut scene = Self {
             bounds: body,
+            body: settings.region,
             surfaces: Vec::with_capacity(regions.len()),
         };
         for (index, region) in regions.iter().enumerate() {
@@ -276,7 +276,7 @@ impl LensScene {
         Some(scene)
     }
 
-    fn inside_snapshot(&self, client: POINT, crop: RECT, monitor: SizeInt32) -> Option<Self> {
+    fn inside_crop(&self, client: POINT, crop: RECT, monitor: SizeInt32) -> Option<Self> {
         let surfaces: Vec<_> = self
             .surfaces
             .iter()
@@ -303,7 +303,11 @@ impl LensScene {
             .iter()
             .map(|(_, part)| *part)
             .reduce(LensLayout::union)?;
-        Some(Self { bounds, surfaces })
+        Some(Self {
+            bounds,
+            body: self.body,
+            surfaces,
+        })
     }
 }
 
@@ -407,7 +411,6 @@ pub(super) struct DesktopLens {
 
 pub(super) enum LensUpdate {
     Busy,
-    AwaitingCrop,
     Waiting,
     Presented(Vec<(usize, LensLayout)>),
 }
@@ -424,7 +427,7 @@ struct LensRenderer {
     swapchain: IDXGISwapChain1,
     target: Option<ID3D11RenderTargetView>,
     layout: LensLayout,
-    requested_crop: Option<LensLayout>,
+    reveal_crop: Option<(LensLayout, Instant)>,
     surfaces: Vec<(usize, LensLayout)>,
     preparing: bool,
     frozen: bool,
@@ -603,7 +606,7 @@ impl DesktopLens {
             swapchain,
             target: None,
             layout: band,
-            requested_crop: None,
+            reveal_crop: None,
             surfaces: Vec::new(),
             preparing: true,
             frozen: false,
@@ -675,31 +678,27 @@ impl DesktopLens {
             return Ok(LensUpdate::Waiting);
         }
         let subset;
-        let scene = if renderer.frozen {
+        let scene = if renderer.frozen || renderer.cached_origin(scene.bounds)?.is_none() {
             let crop = renderer.source.as_ref().ok_or(E_FAIL)?.crop;
             let client = renderer.client_origin()?;
-            subset = scene.inside_snapshot(client, crop, renderer.source_size);
-            if let Some(subset) = subset.as_ref() {
+            subset = scene.inside_crop(client, crop, renderer.source_size);
+            if let Some(subset) = subset.as_ref().filter(|subset| {
+                renderer.frozen || subset.surfaces.iter().any(|(index, _)| *index == scene.body)
+            }) {
+                // Use the body and every widget the current pixels can cover.
+                // Farther widgets keep their system blur.
                 subset
-            } else {
+            } else if renderer.frozen {
                 drop(renderer);
                 self.hide()?;
                 return Ok(LensUpdate::Presented(Vec::new()));
+            } else {
+                scene
             }
         } else {
             scene
         };
         let layout = scene.bounds;
-        // A newly mounted widget may be beyond the live crop. Keep the
-        // presented swapchain intact until the one WGC stream supplies it.
-        // The extra widget still has a host backdrop in the meantime.
-        if !renderer.frozen && renderer.submitted && layout.extends_beyond(renderer.layout)
-            && scene.retains(&renderer.surfaces)
-            && renderer.cached_origin(layout)?.is_none() {
-            renderer.requested_crop = Some(layout);
-            return Ok(LensUpdate::AwaitingCrop);
-        }
-        renderer.requested_crop = None;
         // A nonblocking Present can defer an opacity or optical update while
         // the existing front buffer and visual are both still usable.
         let kept_buffers = !renderer.preparing
@@ -744,7 +743,7 @@ impl DesktopLens {
         if let Some(error) = renderer.failure.take() {
             return Err(error);
         }
-        if retry && std::mem::take(&mut renderer.retry_pending) && renderer.redraw && renderer.requested_crop.is_none() {
+        if retry && std::mem::take(&mut renderer.retry_pending) && renderer.redraw {
             renderer.present_cached()?;
         }
         Ok(())
@@ -790,6 +789,9 @@ impl LensRenderer {
     fn configure(&mut self, scene: &LensScene) -> Result<()> {
         let layout = scene.bounds;
         let previous = self.layout;
+        if self.preparing {
+            self.reveal_crop = Some((previous, Instant::now()));
+        }
         let moved = (layout.left, layout.top) != (previous.left, previous.top);
         let resized =
             self.preparing || (layout.width, layout.height) != (previous.width, previous.height);
@@ -937,14 +939,6 @@ impl LensRenderer {
             self.redraw = false;
             return Ok(());
         }
-        if self.requested_crop.is_some() {
-            if !same_crop {
-                unsafe { PostMessageW(Some(self.hwnd()), LENS_FRAME, WPARAM(0), LPARAM(0))?; }
-            }
-            // The UI thread presents the new union. Keep the old front buffer
-            // and avoid a second Present for the same incoming desktop frame.
-            return Ok(());
-        }
         if crosses_crop {
             self.present_attempts = 0;
         }
@@ -1002,7 +996,13 @@ impl LensRenderer {
     }
 
     fn crop_rect(&self) -> Result<(RECT, POINT)> {
-        let requested = self.requested_crop.unwrap_or(self.layout);
+        // Keep the warm pixels while widgets mount. The steady-state copy
+        // returns to the visible surface bounds and their existing padding.
+        let requested = self.reveal_crop
+            .filter(|(_, start)| start.elapsed() < REVEAL_CROP_HOLD)
+            .map(|(band, _)| self.layout.union(band))
+            .filter(|layout| validate_size(*layout).is_ok())
+            .unwrap_or(self.layout);
         let RECT {
             left,
             top,

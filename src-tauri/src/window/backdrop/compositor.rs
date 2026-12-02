@@ -36,6 +36,7 @@ pub(super) use desktop_lens::{LensLayout, LensScene, LENS_FRAME, LENS_PRESENT_TI
 
 pub(super) const LENS_HANDOFF_TIMER: usize = 0x4d49_4c48;
 const HANDOFF_DURATION: Duration = Duration::from_millis(90);
+const FIRST_FRAME_BUDGET: Duration = Duration::from_millis(120);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One visual tree behind the HWND's child WebView2. HostBackdropBrush samples
@@ -232,14 +233,21 @@ impl HostBackdrop {
     }
 
     fn advance_handoff(&mut self) -> windows::core::Result<bool> {
-        let mut awaiting_crop = false;
         if let Some(scene) = self.pending_layout.clone() {
+            if self.opening == LensOpening::Pending
+                && self.wait_started.is_some_and(|start| start.elapsed() >= FIRST_FRAME_BUDGET)
+            {
+                // Keep the system glass for this opening when capture misses
+                // the reveal. A delayed GPU frame must not change its material.
+                self.opening = LensOpening::System;
+                self.stop_lens();
+                return Ok(false);
+            }
             self.poll_preparation()?;
             let ready = match self.lens.as_mut() {
                 Some(lens) => lens.configure(&scene)?,
                 None => LensUpdate::Waiting,
             };
-            awaiting_crop = matches!(&ready, LensUpdate::AwaitingCrop);
             let keep_presented = matches!(&ready, LensUpdate::Busy) && scene.retains(&self.lens_regions);
             if let LensUpdate::Presented(covered) = ready {
                 self.pending_layout = None;
@@ -254,8 +262,6 @@ impl HostBackdrop {
                 }
                 self.lens_regions = covered;
                 if self.lens_regions.is_empty() { self.blend_started = None; }
-            } else if awaiting_crop {
-                self.wait_started = None;
             } else if self.wait_started.get_or_insert_with(Instant::now).elapsed() >= CAPTURE_TIMEOUT {
                 // A capture that never supplies a frame must not poll forever.
                 self.opening = LensOpening::System;
@@ -283,9 +289,7 @@ impl HostBackdrop {
             }
             if mix >= 1.0 { self.blend_started = None; }
         }
-        // WGC posts LENS_FRAME when the enlarged crop has arrived. A static
-        // desktop can keep the existing lens and host widget without polling.
-        Ok((self.pending_layout.is_some() && !awaiting_crop) || self.blend_started.is_some())
+        Ok(self.pending_layout.is_some() || self.blend_started.is_some())
     }
 
     fn restore_system_regions(&mut self) -> windows::core::Result<()> {
