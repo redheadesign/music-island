@@ -86,7 +86,11 @@ final class Capture: NSObject, NSApplicationDelegate {
     func photograph() async {
         do {
             try await expose("bare")
-            for (name, style) in [("clear",NSGlassEffectView.Style.clear),("regular",.regular)] {
+            for (name, style, appearance) in [
+                ("clear",NSGlassEffectView.Style.clear,NSAppearance.Name.darkAqua),("regular",.regular,.darkAqua),
+                ("light-clear",.clear,.aqua),("light-regular",.regular,.aqua)
+            ] {
+                win.appearance = NSAppearance(named:appearance)
                 let player = glass(NSRect(x:230,y:76,width:500,height:162),24,style,parent:base)
                 let row = glass(NSRect(x:317,y:270,width:326,height:74),22,style,parent:base)
                 let chip = glass(NSRect(x:80,y:91,width:132,height:65),20,style,parent:base)
