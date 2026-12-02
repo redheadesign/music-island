@@ -1,0 +1,29 @@
+name: Photograph native Apple Liquid Glass
+on:
+  push:
+    branches: [codex/glass-optics-reference]
+    paths: ['scripts/glass-reference/**', '.github/workflows/glass-reference.yml']
+permissions:
+  contents: read
+jobs:
+  photograph:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Capture the same test window with each Apple material
+        run: |
+          mkdir -p "$RUNNER_TEMP/glass-reference"
+          sw_vers
+          xcodebuild -version
+          xcrun swiftc -swift-version 5 scripts/glass-reference/capture.swift -o "$RUNNER_TEMP/glass-reference-app"
+          "$RUNNER_TEMP/glass-reference-app" "$RUNNER_TEMP/glass-reference"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: macos-glass-reference
+          path: ${{ runner.temp }}/glass-reference/
+          if-no-files-found: warn
+          retention-days: 7
