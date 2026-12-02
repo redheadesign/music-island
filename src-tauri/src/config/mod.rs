@@ -48,7 +48,7 @@ fn apply_stock_glass_once(ui: &mut Map<String, Value>) -> bool {
     }
     if let Some(surfaces) = ui.get_mut("advancedGlass").and_then(Value::as_object_mut) {
         for (surface, previous) in [
-            ("body", json!({ "frost": 6.4 })),
+            ("buttons", json!({ "frost": 5.5 })),
             ("transport", json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259" })),
         ] {
             if surfaces.get(surface) == Some(&previous) {
@@ -670,8 +670,8 @@ mod tests {
     fn softens_only_the_previous_default_island_frost() {
         use serde_json::json;
         for (body, expected) in [
-            (json!({ "frost": 24 }), json!({ "frost": 14.1 })),
-            (json!({ "frost": 18 }), json!({ "frost": 14.1 })),
+            (json!({ "frost": 24 }), json!({ "frost": 6.4 })),
+            (json!({ "frost": 18 }), json!({ "frost": 6.4 })),
             (json!({ "frost": 24, "transparency": 84 }), json!({ "frost": 24, "transparency": 84 })),
             (json!({ "frost": 27 }), json!({ "frost": 27 })),
         ] {
@@ -732,6 +732,7 @@ mod tests {
             "transparency": 100, "frost": 20, "parallax": 100, "highlight": 42, "edge": 50
         }));
         ui["advancedGlass"]["body"] = json!({ "frost": 6.4 });
+        ui["advancedGlass"]["buttons"] = json!({ "frost": 5.5 });
         ui["advancedGlass"]["transport"] = json!({
             "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259"
         });
@@ -739,6 +740,7 @@ mod tests {
         let ui = config.plugins.ui_preferences_mut();
         assert_eq!(ui["glassMaterial"], defaults["glassMaterial"]);
         assert_eq!(ui["advancedGlass"]["body"], defaults["advancedGlass"]["body"]);
+        assert_eq!(ui["advancedGlass"]["buttons"], defaults["advancedGlass"]["buttons"]);
         assert_eq!(ui["advancedGlass"]["transport"], defaults["advancedGlass"]["transport"]);
         assert_eq!(ui["desktopGlassMode"], "system");
         assert_eq!(ui[INTERFACE_THEME_KEY], "classic");
@@ -746,11 +748,13 @@ mod tests {
         ui.insert(STOCK_GLASS_MARKER.into(), 1.into());
         ui["glassMaterial"]["frost"] = json!(0);
         ui["advancedGlass"]["body"] = json!({ "frost": 24 });
+        ui["advancedGlass"]["buttons"] = json!({ "frost": 5.6 });
         ui["advancedGlass"]["transport"]["background"] = json!("#ffcc99");
         assert!(config.migrate_interface_preferences());
         let saved = &config.plugins.settings[UI_PREFS_KEY];
         assert_eq!(saved["glassMaterial"]["frost"], 0);
         assert_eq!(saved["advancedGlass"]["body"], json!({ "frost": 24 }));
+        assert_eq!(saved["advancedGlass"]["buttons"], json!({ "frost": 5.6 }));
         assert_eq!(saved["advancedGlass"]["transport"]["background"], "#ffcc99");
         assert!(!config.migrate_interface_preferences());
     }

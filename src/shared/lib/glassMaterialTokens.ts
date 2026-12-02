@@ -1,12 +1,14 @@
 import defaultAppearance from './defaultAppearance.json' with { type: 'json' }
 
-/** Percentages are persisted independently of the color palette and recorder artwork. */
+/** Material controls use percentages, except for the light direction in degrees. */
 export interface GlassMaterial {
   transparency: number
   frost: number
   parallax: number
   highlight: number
   edge: number
+  lightAngle: number
+  lightSpread: number
 }
 
 export const DEFAULT_GLASS_MATERIAL: Readonly<GlassMaterial> = defaultAppearance.ui.glassMaterial
@@ -20,5 +22,7 @@ export function glassMaterialStyle(material: GlassMaterial) {
     '--glass-parallax-strength': material.parallax / 100,
     '--glass-highlight-strength': material.highlight / 100,
     '--glass-edge-strength': material.edge / 100,
+    '--glass-light-angle': `${material.lightAngle}deg`,
+    '--glass-light-spread': `${material.lightSpread}%`,
   }
 }

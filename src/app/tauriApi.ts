@@ -56,6 +56,7 @@ export interface NativeDesktopLens {
   reducedMotion?: boolean
   bend: number
   dispersion: number
+  depth: number
   snapshot?: boolean
 }
 

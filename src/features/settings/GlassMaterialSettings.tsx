@@ -11,6 +11,8 @@ const controls = [
   ['frost', 'settings.glassFrost'],
   ['parallax', 'settings.glassParallax'],
   ['highlight', 'settings.glassHighlight'],
+  ['lightAngle', 'settings.glassLightAngle'],
+  ['lightSpread', 'settings.glassLightSpread'],
   ['edge', 'settings.glassEdge'],
 ] as const satisfies ReadonlyArray<readonly [keyof GlassMaterial, MessageKey]>
 
@@ -30,9 +32,9 @@ export function GlassMaterialSettings({ locale, material, onChange, onReset, def
     <div className="glass-material-settings" role="group" aria-label={title}>
       {controls.map(([key, label]) => <label key={key} className="glass-material-settings__row">
         <span>{t(label)}</span>
-        <RangeSlider aria-label={t(label)} aria-valuetext={`${material[key]}%`} min={0} max={100} step={1}
+        <RangeSlider aria-label={t(label)} aria-valuetext={`${material[key]}${key === 'lightAngle' ? '°' : '%'}`} min={0} max={key === 'lightAngle' ? 360 : 100} step={1}
           value={material[key]} onChange={event => onChange({ ...material, [key]: event.currentTarget.valueAsNumber }, key)} />
-        <output aria-hidden="true">{material[key]}%</output>
+        <output aria-hidden="true">{material[key]}{key === 'lightAngle' ? '°' : '%'}</output>
       </label>)}
       <Button variant="ghost" size="compact" aria-label={t('settings.glassReset')} disabled={!custom}
         onClick={onReset ?? (() => onChange(defaults, 'frost'))}>{t('settings.reset')}</Button>

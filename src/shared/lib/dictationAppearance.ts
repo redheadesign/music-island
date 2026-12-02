@@ -1,5 +1,6 @@
 import type { AppConfig } from './types'
 import { normalizeGlassMaterial, type GlassMaterial } from './glassMaterial'
+import { DEFAULT_GLASS_MATERIAL } from './glassMaterialTokens'
 import { isInterfaceThemeId, type InterfaceThemeId } from './interfaceTheme'
 import { getUiPrefs } from './uiPrefs'
 import { normalizeDictationShader, shaderOverrides, type DictationShaderTuning } from './shaderTuning'
@@ -22,6 +23,7 @@ export const defaultDictationAppearance: DictationAppearance = {
 }
 
 export const DEFAULT_DICTATION_GLASS: Readonly<GlassMaterial> = {
+  ...DEFAULT_GLASS_MATERIAL,
   transparency: 90, frost: 85, parallax: 91, highlight: 42, edge: 50,
 }
 

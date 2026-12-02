@@ -153,6 +153,9 @@ pub(super) fn apply(
         let shown =
             unsafe { IsWindowVisible(hwnd) }.as_bool() && !unsafe { IsIconic(hwnd) }.as_bool();
         let settings = (label == "main").then_some(frame.lens).flatten();
+        let lens = settings
+            .and_then(|s| LensScene::from_regions(&frame.regions, frame.scale, frame.frost, s))
+            .map(Arc::new);
         if state.lens.as_ref().zip(settings).is_some_and(|(old, next)| old.bounds.snapshot != next.snapshot) {
             compositor.clear_lens();
             state.lens = None;
@@ -161,6 +164,7 @@ pub(super) fn apply(
             shown
                 && label == "main"
                 && frame.prewarm_lens
+                && (settings.is_none() || lens.is_some())
         });
         if let Some(frost) = pending_frost {
             compositor.prepare_capture(LensLayout::capture_band(
@@ -198,9 +202,6 @@ pub(super) fn apply(
             frame.viewport_height * frame.scale,
             frame.host_regions(settings),
         );
-        let lens = settings
-            .and_then(|s| LensScene::from_regions(&frame.regions, frame.scale, frame.frost, s))
-            .map(Arc::new);
         let geometry_changed = state.frame.as_ref() != Some(&geometry);
         if geometry_changed {
             if compositor

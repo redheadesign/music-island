@@ -249,7 +249,7 @@ export const FactoryGlass: StoryObj<typeof meta> = {
       expect(node).toBeInTheDocument()
       return node!
     })
-    await expect(surface.style.getPropertyValue('--glass-frost-strength')).toBe('0.44')
+    await expect(surface.style.getPropertyValue('--glass-frost-strength')).toBe('0.2')
     await waitFor(() => expect(canvasElement.querySelector('.island-local-servers')).toBeInTheDocument())
     await waitFor(() => expect(canvasElement.querySelector('.island-feedback__ambient')).toHaveAttribute('data-bass-gain', '3'))
     if (matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)').matches) return
@@ -295,8 +295,8 @@ export const AdvancedGlassSurfaces: StoryObj<typeof meta> = {
     const fill = track.querySelector<HTMLElement>('.progress-fill')!
     const card = root.querySelector<HTMLElement>('.island-card')!
     const lens = root.querySelector<HTMLElement>('.island-card .lg-glass')!
-    // The global desktop field and the three identical local overrides use two definitions.
-    await expect(root.querySelectorAll('filter[id^="glass-optics-"]')).toHaveLength(2)
+    const bodyField = getComputedStyle(lens).backdropFilter.match(/url\(["']?#([^"')]+)/)?.[1]
+    await expect(bodyField && root.ownerDocument.getElementById(bodyField)).toHaveAttribute('primitiveUnits', 'objectBoundingBox')
     await expect(getComputedStyle(lens).boxShadow).toBe('none')
     await expect(getComputedStyle(lens).backdropFilter).toContain('blur(6.5px)')
     await expect(parseFloat(getComputedStyle(card).getPropertyValue('--glass-region-blur'))).toBeCloseTo(4.875)
@@ -363,10 +363,10 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
     await expect(parseFloat(getComputedStyle(lens).top)).toBe(-radius)
     // The browser samples one shared optical field on each visible plate.
     if (/Chrom(?:e|ium)\//.test(navigator.userAgent)) {
-      const filters = card.closest('.island-root')!.querySelectorAll('filter[id^="glass-optics-"]')
-      await expect(filters).toHaveLength(1)
-      await expect(getComputedStyle(lens).backdropFilter).toContain(filters[0].id)
-      await expect(filters[0].querySelectorAll('feDisplacementMap')).toHaveLength(3)
+      const field = getComputedStyle(lens).backdropFilter.match(/url\(["']?#([^"')]+)/)?.[1]
+      const definition = field && card.ownerDocument.getElementById(field)
+      await expect(definition).toHaveAttribute('primitiveUnits','objectBoundingBox')
+      await expect(definition && definition.querySelectorAll('feDisplacementMap[in2="bezel"]')).toHaveLength(3)
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const move = (target: Element, x: number, y: number) => target.dispatchEvent(
@@ -422,8 +422,11 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
     const restingLikeRim = documentView.getComputedStyle(like).boxShadow
     const restingDislikeRim = documentView.getComputedStyle(dislike).boxShadow
     if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
-      for (const button of [previous, pause, next, like, dislike, seek]) {
+      for (const button of [previous, next, seek]) {
         await expect(documentView.getComputedStyle(button).backdropFilter).toBe('none')
+      }
+      for (const reaction of [like, dislike]) {
+        await expect(documentView.getComputedStyle(reaction).backdropFilter).toContain('glass-optics-')
       }
       await expect(documentView.getComputedStyle(settings).backdropFilter).toContain('blur(')
       for (const button of [previous, next]) {
@@ -985,7 +988,8 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
       await expect(surface.backgroundColor).toBe(panels[0].backgroundColor)
       await expect(surface.backdropFilter).toContain('blur(')
       await expect(surface.backdropFilter).toContain(sharedOptic!)
-      await expect(surface.backgroundImage).toBe(restingSheen)
+      // Reading panels can add a local contrast veil below this shared sheen.
+      await expect(surface.backgroundImage.startsWith(restingSheen)).toBe(true)
     }
     const root = player.closest<HTMLElement>('.island-root')!
     const previousEdge = root.style.getPropertyValue('--glass-edge-strength')

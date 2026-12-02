@@ -11,7 +11,8 @@
 .preview-warp-material { opacity: 1; }
 
 [data-interface-theme='glass'] .island-surface {
-  background: var(--glass-sheen) var(--island-plate-fill);
+  background-color: var(--island-plate-fill);
+  background-image: var(--glass-sheen), var(--island-reading-veil, none);
   box-shadow: var(--island-plate-rim), var(--island-plate-shadow);
 }
 
@@ -59,20 +60,29 @@
   box-shadow: var(--island-plate-shadow);
 }
 
-/* Preserve the plate around small type on white documents. Paint the stroke
-   behind the glyph so the face and its counters retain their intended weight. */
+/* Use one continuous reading zone across a row. Its neutral tint tapers into
+   the original plate before the edge; the type itself stays unfiltered. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
-  [data-interface-theme='glass']:not([data-reduced-transparency='true'], [data-native-backdrop='unavailable'])
-    :is(.island-surface:not(.island-card), .dictation-overlay__text, .dictation-cloud__duration) {
-    paint-order: stroke fill;
-    -webkit-text-stroke: 1px rgb(var(--island-reading-outline) / .58);
-    text-shadow: 0 1px 1.5px rgb(var(--island-reading-outline) / .48);
+  [data-interface-theme='glass']:not([data-reduced-transparency='true'], [data-native-backdrop='unavailable']) {
+    --island-reading-ink: 0 0 0;
   }
-  [data-interface-theme='glass'] .island-surface button {
-    -webkit-text-stroke: 0;
-    text-shadow: none;
+  [data-interface-theme='glass'] :is(.usage-chip__provider, .wave-selection-chip, .hover-coach__label),
+  .dictation-overlay[data-material='glass']:has(.dictation-overlay__text) {
+    --island-reading-veil: radial-gradient(ellipse 180% 98% at 48% 49%,
+      rgb(var(--island-reading-ink) / .34), rgb(var(--island-reading-ink) / .31) 39%,
+      rgb(var(--island-reading-ink) / .22) 70%, transparent);
+  }
+  [data-interface-theme='glass'] .usage-chip__compact-provider {
+    --island-reading-veil: linear-gradient(90deg, transparent 7%, rgb(var(--island-reading-ink) / .33) 48% 91%, transparent);
+  }
+  [data-interface-theme='glass'] :is(.island-local-servers, .island-latest-dictation, .island-update-rail, .island-preview__widget) {
+    --island-reading-veil: linear-gradient(90deg, rgb(var(--island-reading-ink) / .33) 0 56%, transparent 94%);
+  }
+  [data-interface-theme='glass'] .wave-selection-chip {
+    color: var(--island-widget-ink);
   }
 }
+.island-root[data-interface-theme='glass'] .hover-coach__cursor { filter: none; }
 
 /* The desktop supplies the plate's color. Reserve intentional tint for playback
    progress, the ambient effect and selected glyphs. */

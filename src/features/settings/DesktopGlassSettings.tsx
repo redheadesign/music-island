@@ -19,7 +19,11 @@ export function DesktopGlassSettings({ config, locale, onChange }: {
   const mode = normalizeDesktopGlassMode(prefs.desktopGlassMode)
   const [access, setAccess] = useState<'idle' | 'pending' | 'allowed' | 'unavailable'>('idle')
   const label = ru ? 'Эффект стекла' : 'Glass effect'
-  const fields = { bend: ru ? 'Преломление' : 'Refraction', dispersion: ru ? 'Дисперсия' : 'Dispersion' }
+  const fields = {
+    bend: ru ? 'Преломление' : 'Refraction',
+    depth: ru ? 'Глубина линзы' : 'Lens depth',
+    dispersion: ru ? 'Дисперсия' : 'Dispersion',
+  }
 
   const requestAccess = async () => {
     setAccess('pending')

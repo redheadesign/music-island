@@ -9,8 +9,8 @@ import { buildInterfacePaletteStyle } from '../../shared/lib/interfacePalette'
 const native = vi.hoisted(() => ({ status: undefined as 'active' | 'unavailable' | undefined }))
 vi.mock('../../app/useIslandApp', () => ({ useDictationOverlay: vi.fn(), useNativeBackdrop: () => native.status }))
 vi.mock('framer-motion', () => ({ useReducedMotion: () => false }))
-vi.mock('./DictationCloudSurface', () => ({ DictationCloudSurface: () => <canvas /> }))
-vi.mock('./DictationVisual', () => ({ DictationVisual: () => <svg /> }))
+vi.mock('./DictationCloudSurface', () => ({ DictationCloudSurface: () => <canvas data-recorder-renderer /> }))
+vi.mock('./DictationVisual', () => ({ DictationVisual: () => <svg data-recorder-renderer /> }))
 
 it('uses release to finish in hold mode, and one finish action in toggle modes for every theme', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -138,13 +138,16 @@ it('switches material and colors in every recorder state while keeping its rende
           levels={[.3]} text={{ committed: '', tentative: '' }} finish={finish} cancel={cancel} copy={async () => {}} />
         await act(async () => root.render(render('classic')))
         const overlay = container.querySelector('.dictation-overlay')
-        const artwork = container.querySelector('canvas, svg')
+        const artwork = [...container.querySelectorAll('[data-recorder-renderer]')]
+        expect(artwork.length).toBeGreaterThan(0)
         const controls = [...container.querySelectorAll('button')]
         await act(async () => root.render(render('glass')))
         expect(container.querySelector('.dictation-overlay'), theme + '/' + phase).toBe(overlay)
         expect(overlay?.getAttribute('data-material')).toBe('glass')
         expect(overlay?.getAttribute('data-theme')).toBe(theme)
-        expect(container.querySelector('canvas, svg')).toBe(artwork)
+        const mounted = [...container.querySelectorAll('[data-recorder-renderer]')]
+        expect(mounted).toHaveLength(artwork.length)
+        mounted.forEach((element, index) => expect(element).toBe(artwork[index]))
         expect([...container.querySelectorAll('button')]).toEqual(controls)
         expect((overlay as HTMLElement).style.getPropertyValue('--accent')).toBe('#70b9ee')
         expect(container.querySelector('.island-glass-optic[data-active]')).not.toBeNull()

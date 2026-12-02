@@ -66,6 +66,9 @@ pub struct DesktopLensSettings {
     pub region: usize,
     pub bend: f32,
     pub dispersion: f32,
+    /// Old geometry clients supply the edge-only profile.
+    #[serde(default)]
+    pub depth: f32,
     #[serde(default)]
     pub snapshot: bool,
     #[serde(default)]
@@ -91,6 +94,7 @@ impl BackdropFrame {
                 lens.region < self.regions.len()
                     && (0.0..=1.0).contains(&lens.bend)
                     && (0.0..=1.0).contains(&lens.dispersion)
+                    && (0.0..=1.0).contains(&lens.depth)
             })
             && self.regions.iter().all(|region| region.is_valid(self))
     }
@@ -307,6 +311,7 @@ mod tests {
             region: 0,
             bend: 0.4,
             dispersion: 0.1,
+            depth: 0.42,
             snapshot: false,
         };
         let stock = frame.host_regions(None);
@@ -327,6 +332,29 @@ mod tests {
             );
             assert_eq!(prepared[0].radii, stock[0].radii);
             assert_eq!(prepared[1], stock[1]);
+        }
+    }
+
+    #[test]
+    fn legacy_lens_geometry_defaults_to_edge_only_and_new_depth_is_bounded() {
+        let mut frame: BackdropFrame = serde_json::from_value(serde_json::json!({
+            "generation": 1, "enabled": true, "viewportWidth": 800,
+            "viewportHeight": 600, "scale": 1, "frost": 0,
+            "regions": [{"left": 24, "top": 8, "width": 120, "height": 80,
+                         "radii": [12, 12, 12, 12], "opacity": 1}],
+            "lens": {"region": 0, "bend": 0.58, "dispersion": 0.14}
+        }))
+        .unwrap();
+        let legacy = frame.lens.unwrap();
+        assert_eq!(legacy.depth, 0.);
+        assert!(frame.is_valid());
+        for depth in [0., 0.42, 1.] {
+            frame.lens = Some(DesktopLensSettings { depth, ..legacy });
+            assert!(frame.is_valid());
+        }
+        for depth in [-0.01, 1.01, f32::NAN] {
+            frame.lens = Some(DesktopLensSettings { depth, ..legacy });
+            assert!(!frame.is_valid());
         }
     }
 

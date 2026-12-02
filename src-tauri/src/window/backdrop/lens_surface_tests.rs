@@ -6,6 +6,7 @@ fn settings() -> DesktopLensSettings {
         region: 0,
         bend: 0.8,
         dispersion: 0.0,
+        depth: 0.0,
         snapshot: false,
         reduced_motion: true,
     }
@@ -133,10 +134,148 @@ fn optical_pixels_preserve_the_gap_and_refract_each_plate() -> Result<()> {
         ..plates[1].clone()
     });
     let scene = LensScene::from_regions(&plates, 1., 0., settings()).unwrap();
+
+    let width = scene.bounds.width as usize;
+    let image = render_coordinates(&gpu, scene)?;
+    let at = |x: usize, y: usize| image[y * width + x];
+    let (body, widget, gap, corner, body_rim, widget_rim) = (
+        at(30, 15),
+        at(32, 54),
+        at(32, 36),
+        at(12, 42),
+        at(2, 15),
+        at(14, 54),
+    );
+    let overlap_corner = at(40, 24);
+    assert_eq!(
+        body,
+        [82, 22, 17, 255],
+        "body centre must sample its own desktop position"
+    );
+    assert_eq!(
+        widget,
+        [86, 61, 17, 255],
+        "widget centre must use its viewport offset"
+    );
+    assert_eq!(gap, [0; 4]);
+    assert_eq!(corner, [0; 4]);
+    assert_eq!(
+        overlap_corner[3], 255,
+        "the upper plate's cut corner must preserve the player underneath"
+    );
+    assert!(body_rim[0] > 2 * (2 + 11) + 1, "body bevel: {body_rim:?}");
+    assert!(
+        widget_rim[0] > 2 * (14 + 11) + 1,
+        "widget bevel: {widget_rim:?}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn depth_warps_both_axes_inside_the_bevel_and_keeps_the_optical_centre_fixed() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let mut previous_shift: Option<f64> = None;
+    for dpi in [1_usize, 2] {
+        let body = BackdropRegion {
+            width: 121.,
+            height: 101.,
+            ..surfaces().remove(0)
+        };
+        let render = |bend, depth| {
+            let dials = DesktopLensSettings {
+                bend,
+                depth,
+                ..settings()
+            };
+            let scene = LensScene::from_regions(std::slice::from_ref(&body), dpi as f64, 0., dials)
+                .unwrap();
+            render_coordinates(&gpu, scene)
+        };
+        let old_rim = render(0.58, 0.)?;
+        let lens = render(0.58, 0.42)?;
+        let deep = render(0.58, 1.)?;
+        assert!(
+            render(0., 0.)? == render(0., 1.)?,
+            "depth alone must not distort any pixel"
+        );
+        let (w, h) = (121 * dpi, 101 * dpi);
+        let sample = |x, y| y * w + x;
+        let (cx, cy) = (w / 2, h / 2);
+        let center = sample(cx, cy);
+        assert_eq!(lens[center], old_rim[center]);
+        let difference = |index: usize, channel: usize| {
+            i16::from(lens[index][channel]) - i16::from(old_rim[index][channel])
+        };
+        let left = sample(34 * dpi, cy);
+        let right = sample(w - 1 - 34 * dpi, cy);
+        let top = sample(cx, 33 * dpi);
+        let bottom = sample(cx, h - 1 - 33 * dpi);
+        let dx = difference(left, 0);
+        let dy = difference(top, 1);
+        assert!(
+            dx >= 2 && difference(right, 0) <= -2,
+            "horizontal interior must bend toward the centre"
+        );
+        assert!(
+            dy >= 1 && difference(bottom, 1) <= -1,
+            "vertical interior must bend toward the centre"
+        );
+        assert!((dx + difference(right, 0)).abs() <= 1 && (dy + difference(bottom, 1)).abs() <= 1);
+        assert!(deep[left][0] > lens[left][0] && deep[right][0] < lens[right][0]);
+        // The blue coordinate ramp rises two codes per physical pixel. A
+        // doubled device scale should give the same CSS-space displacement.
+        let css_shift = f64::from(dx) / (2. * dpi as f64);
+        if let Some(first) = previous_shift {
+            assert!((css_shift - first).abs() <= 0.5);
+        }
+        previous_shift = Some(css_shift);
+        println!("DPI {dpi}x, interior shift {css_shift:.2} CSS px, centre unchanged");
+    }
+    Ok(())
+}
+
+#[test]
+fn compiled_lens_keeps_the_single_or_three_tap_sampling_budget() -> Result<()> {
+    use windows::Win32::Graphics::Direct3D::Fxc::D3DDisassemble;
+    let shader = compile_shader(s!("pixel"), s!("ps_4_0"))?;
+    let assembly = unsafe {
+        D3DDisassemble(
+            shader.GetBufferPointer(),
+            shader.GetBufferSize(),
+            0,
+            core::PCSTR::null(),
+        )?
+    };
+    let text = unsafe {
+        std::slice::from_raw_parts(
+            assembly.GetBufferPointer().cast::<u8>(),
+            assembly.GetBufferSize(),
+        )
+    };
+    let code = String::from_utf8_lossy(text);
+    let instructions: Vec<_> = code.lines().map(str::trim).collect();
+    let taps = instructions
+        .iter()
+        .filter(|line| line.starts_with("sample"))
+        .count();
+    // The single achromatic sample and the three RGB samples occupy separate
+    // branches. FXC may hoist the common middle sample.
+    assert!(
+        (3..=4).contains(&taps),
+        "unexpected texture instruction count: {taps}"
+    );
+    assert!(!instructions.iter().any(|line| line.starts_with("loop")));
+    println!("Desktop lens pixel shader: {taps} static sampling instructions across both branches");
+    Ok(())
+}
+
+fn render_coordinates(gpu: &LensDevice, scene: LensScene) -> Result<Vec<[u8; 4]>> {
     let width = scene.bounds.width;
     let height = scene.bounds.height;
-    let source_width = 100;
-    let source_height = 90;
+    let source_width = width + 40;
+    let source_height = height + 24;
     let texture = |w,
                    h,
                    usage,
@@ -218,44 +357,16 @@ fn optical_pixels_preserve_the_gap_and_refract_each_plate() -> Result<()> {
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         gpu.context
             .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-        let at = |x: usize, y: usize| {
-            let p = mapped
+
+        let mut pixels = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            let row = mapped
                 .pData
-                .cast::<u8>()
-                .add(y * mapped.RowPitch as usize + x * 4);
-            [*p, *p.add(1), *p.add(2), *p.add(3)]
-        };
-        let (body, widget, gap, corner, body_rim, widget_rim) = (
-            at(30, 15),
-            at(32, 54),
-            at(32, 36),
-            at(12, 42),
-            at(2, 15),
-            at(14, 54),
-        );
-        let overlap_corner = at(40, 24);
+                .cast::<[u8; 4]>()
+                .byte_add((y * mapped.RowPitch) as usize);
+            pixels.extend_from_slice(std::slice::from_raw_parts(row, width as usize));
+        }
         gpu.context.Unmap(&staging, 0);
-        assert_eq!(
-            body,
-            [82, 22, 17, 255],
-            "body centre must sample its own desktop position"
-        );
-        assert_eq!(
-            widget,
-            [86, 61, 17, 255],
-            "widget centre must use its viewport offset"
-        );
-        assert_eq!(gap, [0; 4]);
-        assert_eq!(corner, [0; 4]);
-        assert_eq!(
-            overlap_corner[3], 255,
-            "the upper plate's cut corner must preserve the player underneath"
-        );
-        assert!(body_rim[0] > 2 * (2 + 11) + 1, "body bevel: {body_rim:?}");
-        assert!(
-            widget_rim[0] > 2 * (14 + 11) + 1,
-            "widget bevel: {widget_rim:?}"
-        );
+        Ok(pixels)
     }
-    Ok(())
 }

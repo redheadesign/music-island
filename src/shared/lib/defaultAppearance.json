@@ -38,14 +38,16 @@
     "showLatestDictationMessage": true,
     "glassMaterial": {
       "transparency": 100,
-      "frost": 44,
+      "frost": 20,
       "parallax": 100,
       "highlight": 50,
-      "edge": 50
+      "edge": 50,
+      "lightAngle": 165,
+      "lightSpread": 57
     },
     "advancedGlass": {
       "body": {
-        "frost": 14.1
+        "frost": 6.4
       },
       "transport": {
         "bend": 0,
@@ -62,12 +64,15 @@
         "edge": 0
       },
       "buttons": {
-        "frost": 5.5
+        "bend": 0.30,
+        "dispersion": 0.04,
+        "frost": 2.2
       }
     },
     "desktopGlassMode": "lens",
     "desktopLens": {
       "bend": 0.58,
+      "depth": 0.42,
       "dispersion": 0.14
     },
     "playbackWaveEnabled": true,

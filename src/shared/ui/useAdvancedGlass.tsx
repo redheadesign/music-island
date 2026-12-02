@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react'
 import { relativeLuminance } from '../lib/accentTheme'
 import { GLASS_SURFACE_IDS, getSurfaceDefaults, normalizeAdvancedGlass, normalizeDesktopLens, usesIslandPlate, type AdvancedGlassOverrides, type DesktopLens, type GlassSurfaceId, type GlassSurfaceSettings } from '../lib/advancedGlass'
 import type { GlassMaterial } from '../lib/glassMaterialTokens'
-import field from './glisse-bezel.png?inline'
+import { GlassRefractionFilter, type GlassRefraction } from './GlassRefractionFilter'
 
 // Each selector targets an existing surface. Its layout and event ownership
 // stay with the production component, including in the layout editor.
@@ -30,7 +30,7 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
     for (const token of ['color', '--fg-primary', '--fg-secondary', '--fg-muted', '--island-glass-ink', '--glass-reading-secondary', '--island-widget-ink', '--island-widget-secondary', '--dictation-reading-ink']) {
       declarations.push(token + ':' + values.text)
     }
-    declarations.push('--island-reading-outline:' + (relativeLuminance(values.text) > .179 ? '0 0 0' : '255 255 255'))
+    declarations.push('--island-reading-ink:' + (relativeLuminance(values.text) > .179 ? '0 0 0' : '255 255 255'))
   }
   if (changed.background || changed.transparency !== undefined) {
     const pigment = group === 'buttons' && !changed.background ? 'var(--island-button-pigment)' : values.background
@@ -74,50 +74,36 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
   return declarations
 }
 
-/** Separate red/green/blue ray lengths on Glisse's precomputed normal field.
- * No canvas encoding or geometry-dependent map generation while scrubbing. */
-function renderRefraction({ id, bend, dispersion }: { id: string; bend: number; dispersion: number }) {
-  const scale = bend * (15 / .45)
-  return <filter key={id} id={id} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-    <feImage href={field} width="100%" height="100%" preserveAspectRatio="none" result="normals" />
-    {dispersion === 0 ? <feDisplacementMap in="SourceGraphic" in2="normals" scale={scale} xChannelSelector="R" yChannelSelector="G" /> : <>
-      {['r','g','b'].map((channel, index) => <feDisplacementMap key={channel} in="SourceGraphic" in2="normals"
-        scale={scale + (index - 1) * dispersion * 12} xChannelSelector="R" yChannelSelector="G" result={channel} />)}
-      <feColorMatrix in="r" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .33333 0" result="red" />
-      <feColorMatrix in="g" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 .33333 0" result="green" />
-      <feColorMatrix in="b" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 .33334 0" result="blue" />
-      <feComposite in="red" in2="green" operator="arithmetic" k2="1" k3="1" result="rg" />
-      <feComposite in="rg" in2="blue" operator="arithmetic" k2="1" k3="1" />
-      <feColorMatrix values="3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 1 0" />
-    </>}
-  </filter>
-}
-
 // The editor, onboarding and native recorder can coexist in one document.
 // Scope the stylesheet and SVG fragment IDs to their owning instance.
 export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined, base: GlassMaterial, recorder = false, lens?: Partial<DesktopLens> | false) {
   const scopeId = useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const { transparency, frost, parallax, highlight, edge } = base
-  const { bend, dispersion } = lens === false ? { bend: 0, dispersion: 0 } : normalizeDesktopLens(lens)
+  const { bend, dispersion, depth } = lens === false ? { bend: 0, dispersion: 0, depth: 0 } : normalizeDesktopLens(lens)
   return useMemo(() => {
+    const material = { transparency, frost, parallax, highlight, edge }
     const settings = normalizeAdvancedGlass(raw)
+    if (!recorder) {
+      const buttons = getSurfaceDefaults('buttons', material)
+      settings.buttons = { bend: buttons.bend, dispersion: buttons.dispersion, frost: buttons.frost, ...settings.buttons }
+      if (settings.buttons.bend === 0) settings.buttons.dispersion = 0
+    }
     const groups = GLASS_SURFACE_IDS.filter(id => settings[id] && isRecorder(id) === recorder)
     const bodyFrost = settings.body?.frost
     const nativeBodyFrost = bodyFrost === undefined ? frost / 100 : bodyFrost / 32
     if (raw === null) return { attributes: {}, layers: null, regionFrostKey: '', nativeBodyFrost }
     const root = `[data-interface-theme="glass"][data-advanced-glass-key][data-glass-scope="${scopeId}"]:not([data-reduced-transparency="true"],[data-native-backdrop="unavailable"])`
-    const filters = new Map<string, { id: string; bend: number; dispersion: number }>()
+    const filters = new Map<string, GlassRefraction>()
     const rules: string[] = []
     // Share a single normal field across the outer plate and its widgets.
     // Chromium samples each silhouette separately; DWM owns the native ones.
-    function refractionFor(bend: number, dispersion: number) {
+    function refractionFor(bend: number, dispersion: number, compact = false) {
       if (!bend && !dispersion) return 'saturate(1)'
-      const key = bend + '/' + dispersion
-      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion })
+      const key = [bend, dispersion, compact].join('/')
+      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion, depth, compact })
       return 'url("#' + filters.get(key)!.id + '")'
     }
     rules.push(root + ':not([data-native-backdrop]){--glass-region-refraction:' + refractionFor(bend, dispersion) + '}')
-    const material = { transparency, frost, parallax, highlight, edge }
     for (const group of groups) {
       const changed = settings[group]!
       const values = { ...getSurfaceDefaults(group, material), ...changed }
@@ -134,7 +120,8 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
         let refraction = ''
         if (values.frost > 0) parts.push(`blur(${values.frost}px)`)
         if (customOptic && (values.bend || values.dispersion)) {
-          refraction = refractionFor(values.bend, values.dispersion)
+          const small = group === 'buttons' || group === 'transport' || group === 'dictationActions'
+          refraction = refractionFor(values.bend, values.dispersion, small)
           parts.push(refraction)
         }
         if (changed.frost !== undefined) {
@@ -180,7 +167,7 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
       if (group === 'dictationActions' && (changed.background || changed.transparency !== undefined)) {
         rules.push(selector + ':not(:has(> .island-glass-optic)){background-color:var(--advanced-recorder-fill)}')
       }
-      if (changed.rim !== undefined || changed.highlight !== undefined || changed.edge !== undefined) {
+      if (group !== 'transport' && (changed.rim !== undefined || changed.highlight !== undefined || changed.edge !== undefined)) {
         const clickable = selector + ':is(button,a[href],[role=button],[role=slider])'
         rules.push(clickable + '::before{opacity:' + (values.rim === 0 ? 0 : values.highlight / 100) + '}')
         if (group === 'dictationActions') rules.push(clickable + ' > .island-glass-optic > .lg-glass{box-shadow:none}')
@@ -198,9 +185,9 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
       layers: <>
         <style>{'@media not ((forced-colors:active) or (prefers-contrast:more) or (prefers-reduced-transparency:reduce)){' + rules.join('\n') + '}'}</style>
         {filters.size > 0 && <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: 'absolute', pointerEvents: 'none' }}>
-          <defs>{[...filters.values()].map(renderRefraction)}</defs>
+          <defs>{[...filters.values()].map(filter => <GlassRefractionFilter key={filter.id} {...filter} />)}</defs>
         </svg>}
       </>,
     }
-  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge, bend, dispersion])
+  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge, bend, dispersion, depth])
 }

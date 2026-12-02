@@ -60,6 +60,8 @@ const SAMPLE: DXGI_SAMPLE_DESC = DXGI_SAMPLE_DESC {
     Quality: 0,
 };
 const SHADER: &[u8] = include_bytes!("lens.hlsl");
+// Five 16-byte cbuffer registers. CPU layout follows Glass in lens.hlsl.
+type ShaderConstants = [f32; 20];
 
 #[cfg(test)]
 #[path = "lens_surface_tests.rs"]
@@ -90,6 +92,7 @@ pub(crate) struct LensLayout {
     pub height: u32,
     pub radii: [f32; 4],
     pub bend: f32,
+    center_strength: f32,
     pub dispersion: f32,
     pub frost: f32,
     pub opacity: f32,
@@ -125,6 +128,7 @@ impl LensLayout {
             height: (height.min(320.0) * scale).round().clamp(1.0, 1024.0) as u32,
             radii: [0.0; 4],
             bend: 0.0,
+            center_strength: 0.0,
             dispersion: 0.0,
             frost: lens_blur_sigma(frost, scale),
             opacity: 0.0,
@@ -140,13 +144,15 @@ impl LensLayout {
         lens: DesktopLensSettings,
     ) -> Self {
         let physical = region.physical(scale, global_frost);
+        let bend = region.bend.unwrap_or(lens.bend);
         Self {
             left: physical.left.round() as i32,
             top: physical.top.round() as i32,
             width: physical.width.round() as u32,
             height: physical.height.round() as u32,
             radii: physical.radii.map(|value| value as f32),
-            bend: region.bend.unwrap_or(lens.bend) * (24.0 * scale as f32).min(36.0),
+            bend: bend * (24.0 * scale as f32).min(36.0),
+            center_strength: 0.36 * bend * lens.depth,
             dispersion: region.dispersion.unwrap_or(lens.dispersion)
                 * (6.0 * scale as f32).min(10.0),
             frost: region.lens_blur_sigma(scale, global_frost),
@@ -163,7 +169,7 @@ impl LensLayout {
         tex_width: u32,
         tex_height: u32,
         crop_top: i32,
-    ) -> [f32; 16] {
+    ) -> ShaderConstants {
         [
             self.width as f32,
             self.height as f32,
@@ -181,6 +187,10 @@ impl LensLayout {
             self.dispersion,
             (crop_top + origin.y + y) as f32,
             self.opacity,
+            2. / self.width as f32,
+            2. / self.height as f32,
+            self.center_strength,
+            0.,
         ]
     }
 }
@@ -306,7 +316,7 @@ impl LensDevice {
         &self,
         target: &ID3D11RenderTargetView,
         view: &ID3D11ShaderResourceView,
-        data: &[f32; 16],
+        data: &ShaderConstants,
     ) {
         unsafe {
             self.context
@@ -1072,6 +1082,26 @@ fn render_target(
     target.ok_or(E_FAIL.into())
 }
 
+fn compile_shader(entry: core::PCSTR, target: core::PCSTR) -> Result<ID3DBlob> {
+    unsafe {
+        let mut blob = None;
+        D3DCompile(
+            SHADER.as_ptr().cast(),
+            SHADER.len(),
+            s!("Music Island lens"),
+            None,
+            None,
+            entry,
+            target,
+            0,
+            0,
+            &mut blob,
+            None,
+        )?;
+        Ok(blob.ok_or(E_FAIL)?)
+    }
+}
+
 fn pipeline(
     device: &ID3D11Device,
 ) -> Result<(
@@ -1081,25 +1111,8 @@ fn pipeline(
     ID3D11Buffer,
 )> {
     unsafe {
-        let compile = |entry, target| -> Result<ID3DBlob> {
-            let mut blob = None;
-            D3DCompile(
-                SHADER.as_ptr().cast(),
-                SHADER.len(),
-                s!("Music Island lens"),
-                None,
-                None,
-                entry,
-                target,
-                0,
-                0,
-                &mut blob,
-                None,
-            )?;
-            Ok(blob.ok_or(E_FAIL)?)
-        };
-        let vs_blob = compile(s!("vertex"), s!("vs_4_0"))?;
-        let ps_blob = compile(s!("pixel"), s!("ps_4_0"))?;
+        let vs_blob = compile_shader(s!("vertex"), s!("vs_4_0"))?;
+        let ps_blob = compile_shader(s!("pixel"), s!("ps_4_0"))?;
         let (mut vs, mut ps, mut sampler, mut constants) = (None, None, None, None);
         device.CreateVertexShader(
             std::slice::from_raw_parts(vs_blob.GetBufferPointer().cast(), vs_blob.GetBufferSize()),
@@ -1126,7 +1139,7 @@ fn pipeline(
         )?;
         device.CreateBuffer(
             &D3D11_BUFFER_DESC {
-                ByteWidth: 64,
+                ByteWidth: size_of::<ShaderConstants>() as u32,
                 Usage: D3D11_USAGE_DEFAULT,
                 BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
                 ..Default::default()

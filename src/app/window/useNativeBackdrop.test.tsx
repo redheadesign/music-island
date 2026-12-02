@@ -26,7 +26,7 @@ function PreviewWithoutWindowOwner() {
   return <output>{status ?? 'preview'}</output>
 }
 
-const previewOptics = { bend: .65, dispersion: .42 }
+const previewOptics = { bend: .65, dispersion: .42, depth: .38 }
 function IndependentFrost({ global, local, blur, gpu }: { global: number; local?: number; blur?: number; gpu?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useNativeBackdrop(ref, true, '[data-blur]', global, local === undefined ? '' : 'usage:' + local, gpu ? previewOptics : undefined)

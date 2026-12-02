@@ -4,6 +4,7 @@ import { DEFAULT_ISLAND_PLATE_TINT } from './interfaceTheme'
 
 export interface DesktopLens {
   bend: number
+  depth: number
   dispersion: number
 }
 
@@ -20,7 +21,7 @@ export function normalizeDesktopLens(value?: Partial<DesktopLens>): DesktopLens 
     const input = value?.[key]
     return typeof input === 'number' && Number.isFinite(input) ? Math.min(1, Math.max(0, input)) : DESKTOP_LENS_DEFAULTS[key]
   }
-  return { bend: dial('bend'), dispersion: dial('dispersion') }
+  return { bend: dial('bend'), depth: dial('depth'), dispersion: dial('dispersion') }
 }
 
 export const GLASS_SURFACE_IDS = [
@@ -57,7 +58,7 @@ const defaultSurfacePaint: Partial<Record<GlassSurfaceId, string>> = {
 const islandPlates = new Set<GlassSurfaceId>(['body', 'usage', 'localServers', 'latestDictation', 'notices', 'dictation'])
 export const usesIslandPlate = (id: GlassSurfaceId) => islandPlates.has(id)
 
-export function getSurfaceDefaults(id: GlassSurfaceId, base: GlassMaterial): GlassSurfaceSettings {
+export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial, 'transparency' | 'frost' | 'parallax' | 'highlight' | 'edge'>): GlassSurfaceSettings {
   const nested = ['transport', 'buttons', 'progressTrack', 'progressFill'].includes(id)
   let transparency = base.transparency
   if (usesIslandPlate(id)) transparency = Math.round(base.transparency * .61)
@@ -65,7 +66,9 @@ export function getSurfaceDefaults(id: GlassSurfaceId, base: GlassMaterial): Gla
   if (id === 'progressTrack') transparency = 62
   if (id === 'progressFill') transparency = 0
   return {
-    bend: 0, dispersion: 0, frost: nested ? 0 : Math.round(base.frost * .32 * 10) / 10,
+    bend: id === 'buttons' ? defaultAppearance.ui.advancedGlass.buttons.bend : 0,
+    dispersion: id === 'buttons' ? defaultAppearance.ui.advancedGlass.buttons.dispersion : 0,
+    frost: id === 'buttons' ? defaultAppearance.ui.advancedGlass.buttons.frost : nested ? 0 : Math.round(base.frost * .32 * 10) / 10,
     rim: .13, transparency,
     parallax: base.parallax, highlight: base.highlight, edge: base.edge,
     background: usesIslandPlate(id) ? DEFAULT_ISLAND_PLATE_TINT : defaultSurfacePaint[id] ?? '#080808', text: '#f4f4f1',

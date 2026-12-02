@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { defaultDictationAppearance, getDictationAppearance, normalizeDictationAppearance } from './dictationAppearance'
+import { DEFAULT_DICTATION_GLASS, defaultDictationAppearance, getDictationAppearance, normalizeDictationAppearance } from './dictationAppearance'
 import type { AppConfig } from './types'
 import { withUiPrefs } from './uiPrefs'
 
@@ -26,7 +26,7 @@ it('preserves per-theme choices when switching away and back in the persisted ap
 it('retains a separate capsule material and safely reads older or partial profiles', () => {
   const saved = normalizeDictationAppearance({ materialTheme: 'glass', glassMaterial: { frost: 0, transparency: 113 } })
   expect(saved.materialTheme).toBe('glass')
-  expect(saved.glassMaterial).toEqual({ transparency: 100, frost: 0, parallax: 91, highlight: 42, edge: 50 })
+  expect(saved.glassMaterial).toEqual({ ...DEFAULT_DICTATION_GLASS, transparency: 100, frost: 0 })
   expect(normalizeDictationAppearance({ ...saved, materialTheme: 'unknown' })).toEqual({
     ...defaultDictationAppearance, glassMaterial: saved.glassMaterial,
   })

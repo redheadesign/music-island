@@ -20,7 +20,7 @@ function configWithUi(ui?: unknown): AppConfig {
 
 describe('interface theme preferences', () => {
   it('uses the current glass preset for missing settings and preserves explicit legacy values', () => {
-    const preset = { transparency: 100, frost: 44, parallax: 100, highlight: 50, edge: 50 }
+    const preset = { transparency: 100, frost: 20, parallax: 100, highlight: 50, edge: 50, lightAngle: 165, lightSpread: 57 }
     expect(getGlassMaterial(null)).toEqual(preset)
     expect(getGlassMaterial(configWithUi({ glassMaterial: { transparency: 55, frost: 0 } })))
       .toEqual({ ...preset, transparency: 55, frost: 0 })
@@ -28,13 +28,14 @@ describe('interface theme preferences', () => {
 
   it('keeps each glass control across theme switches and accepts zero', () => {
     expect(getGlassMaterial(configWithUi())).toEqual(DEFAULT_GLASS_MATERIAL)
-    const values = { transparency: 80, frost: 0, parallax: 0, edge: 23, highlight: 40 }
+    const values = { transparency: 80, frost: 0, parallax: 0, edge: 23, highlight: 40, lightAngle: 285, lightSpread: 0 }
     const config = withUiPrefs(configWithUi(), { glassMaterial: values })
     const classic = withUiPrefs(config, { interfaceTheme: 'classic' })
     expect(getGlassMaterial(withUiPrefs(classic, { interfaceTheme: 'glass' }))).toEqual(values)
     expect(glassMaterialStyle(values)).toMatchObject({
       '--glass-user-filter': 'none', '--glass-frost-strength': 0, '--glass-parallax-strength': 0,
       '--glass-transparency-strength': .8, '--glass-edge-strength': .23, '--glass-highlight-strength': .4,
+      '--glass-light-angle': '285deg', '--glass-light-spread': '0%',
     })
   })
 

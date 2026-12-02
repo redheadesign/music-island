@@ -11,6 +11,8 @@ cbuffer Glass : register(b0) {
     float dispersion;
     float bodyMonitorTop;
     float opacity;
+    float2 inverseHalfSize;
+    float centerStrength;
 };
 
 float4 vertex(uint index : SV_VertexID) : SV_POSITION {
@@ -23,7 +25,7 @@ float3 sampleDesktop(float2 p) {
 }
 
 float3 spectralSample(float2 p, float2 fringe) {
-    if (dispersion < .01) return sampleDesktop(p);
+    [branch] if (dispersion < .01) return sampleDesktop(p);
     return float3(sampleDesktop(p - fringe).r, sampleDesktop(p).g, sampleDesktop(p + fringe).b);
 }
 
@@ -64,7 +66,13 @@ float4 pixel(float4 position : SV_POSITION) : SV_TARGET {
     float2 arc = outside / max(.001, arcDistance);
     float2 normal = lerp(straight, arc, smoothstep(0., cornerBlend, arcDistance));
     normal *= float2(sign(p.x), attached || p.y >= 0. ? 1. : -1.);
-    float2 displaced = position.xy + bodyOrigin - normal * (strength * bend * rim * rim);
+    // Sample toward the optical axis of the convex centre. The axis stays
+    // fixed; the offset and its first derivative vanish on the inscribed
+    // ellipse, allowing the existing bevel to take over smoothly.
+    float2 radial = p * inverseHalfSize;
+    float dome = saturate(1. - dot(radial, radial));
+    float2 bodyShift = p * (centerStrength * dome * dome);
+    float2 displaced = position.xy + bodyOrigin - bodyShift - normal * (strength * bend * rim * rim);
     float2 fringe = normal * (strength * dispersion * rim);
     float3 color = spectralSample(displaced, fringe);
     float alpha = opacity * coverage;

@@ -16,7 +16,8 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--glass-sheen, none) var(--island-optic-fill, var(--glass-island-fill));
+  background-color: var(--island-optic-fill, var(--glass-island-fill));
+  background-image: var(--glass-sheen, none), var(--island-reading-veil, none);
   box-shadow: var(--island-plate-rim);
 }
 

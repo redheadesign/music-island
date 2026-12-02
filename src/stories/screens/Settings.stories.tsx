@@ -212,10 +212,14 @@ export const DesktopGlassEffect: Story = {
     const bend = await canvas.findByRole('slider', { name: 'Преломление' })
     await fireEvent.change(bend, { target: { value: '70' } })
     await expect(bend).toHaveValue('70')
+    const depth = canvas.getByRole('slider', { name: 'Глубина линзы' })
+    await expect(depth).toHaveValue('42')
+    await fireEvent.change(depth, { target: { value: '81' } })
     await select('Системное стекло')
     await expect(canvas.queryByRole('slider', { name: 'Дисперсия' })).toBeNull()
     await select('GPU-линза для записи')
     await expect(await canvas.findByRole('slider', { name: 'Преломление' })).toHaveValue('70')
+    await expect(canvas.getByRole('slider', { name: 'Глубина линзы' })).toHaveValue('81')
     await expect(canvas.getByText('Островок виден в записи. Снимок фона обновляется при каждом открытии.')).toBeInTheDocument()
   },
 }
@@ -302,10 +306,16 @@ export const GlassMaterialTuning: Story = {
     const transparency = controls.getByRole('slider', { name: 'Прозрачность' })
     const frost = controls.getByRole('slider', { name: 'Размытие фона' })
     const parallax = controls.getByRole('slider', { name: 'Параллакс' })
-    await expect(controls.getAllByRole('slider')).toHaveLength(5)
+    await expect(controls.getAllByRole('slider')).toHaveLength(7)
     await expect(transparency).toBeVisible()
-    await expect(frost).toHaveValue('44')
+    await expect(frost).toHaveValue('20')
     await expect(controls.getByRole('button', { name: 'Сбросить параметры стекла' })).toBeDisabled()
+    await fireEvent.change(controls.getByRole('slider', { name: 'Направление света' }), { target: { value: '270' } })
+    await fireEvent.change(controls.getByRole('slider', { name: 'Ширина блика' }), { target: { value: '25' } })
+    await waitFor(() => {
+      expect(preview.style.getPropertyValue('--glass-light-angle')).toBe('270deg')
+      expect(preview.style.getPropertyValue('--glass-light-spread')).toBe('25%')
+    })
     const body = preview.querySelector<HTMLElement>('.island-card')!
     await fireEvent.change(frost, { target: { value: '100' } })
     await fireEvent.change(parallax, { target: { value: '100' } })

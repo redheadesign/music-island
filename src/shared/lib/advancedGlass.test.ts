@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { getSurfaceDefaults, normalizeAdvancedGlass } from './advancedGlass'
+import { DESKTOP_LENS_DEFAULTS, getSurfaceDefaults, normalizeAdvancedGlass, normalizeDesktopLens } from './advancedGlass'
 import { DEFAULT_GLASS_MATERIAL } from './glassMaterialTokens'
 
 describe('per-surface glass', () => {
+  it('fills missing lens depth in existing presets and preserves an explicit flat centre', () => {
+    expect(normalizeDesktopLens({ bend: .18, dispersion: 0 })).toEqual({ ...DESKTOP_LENS_DEFAULTS, bend: .18, dispersion: 0 })
+    expect(normalizeDesktopLens({ depth: 0 }).depth).toBe(0)
+    expect(normalizeDesktopLens({ depth: 1.3 }).depth).toBe(1)
+    expect(normalizeDesktopLens({ depth: NaN }).depth).toBe(DESKTOP_LENS_DEFAULTS.depth)
+  })
   it('keeps intentional zeros, clamps finite values, and validates color tokens', () => {
     expect(normalizeAdvancedGlass({
       body: { frost: 45, background: '#AbCdEf', text: 'red; opacity:0', bend: 0, rim: 1 },
@@ -29,7 +35,7 @@ describe('per-surface glass', () => {
   })
 
   it('derives separate default frost for native silhouettes and controls above the player', () => {
-    expect(getSurfaceDefaults('usage', DEFAULT_GLASS_MATERIAL).frost).toBe(14.1)
+    expect(getSurfaceDefaults('usage', DEFAULT_GLASS_MATERIAL).frost).toBe(6.4)
     expect(getSurfaceDefaults('transport', DEFAULT_GLASS_MATERIAL).frost).toBe(0)
   })
 })
