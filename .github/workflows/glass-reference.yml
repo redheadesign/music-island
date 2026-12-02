@@ -18,6 +18,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/glass-reference"
           sw_vers
           xcodebuild -version
+          # Hosted VMs ship with Reduce Transparency enabled. Use the normal
+          # visual mode in this disposable test account for the optical capture.
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          defaults read com.apple.universalaccess reduceTransparency
           xcrun swiftc -target "$(uname -m)-apple-macos26.0" -swift-version 5 scripts/glass-reference/capture.swift -o "$RUNNER_TEMP/glass-reference-app"
           "$RUNNER_TEMP/glass-reference-app" "$RUNNER_TEMP/glass-reference"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
