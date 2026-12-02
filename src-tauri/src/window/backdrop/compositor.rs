@@ -254,7 +254,7 @@ impl HostBackdrop {
                 let was_waiting = self.wait_started.take().is_some();
                 self.capture_band = None;
                 let first = self.opening.presented(true);
-                if was_waiting && (first || self.lens_regions.is_empty()) && !scene.bounds.reduced_motion {
+                if was_waiting && first && !scene.bounds.reduced_motion {
                     self.blend_started = Some(Instant::now());
                 }
                 if !self.lens_regions.iter().map(|(i, _)| i).eq(covered.iter().map(|(i, _)| i)) {

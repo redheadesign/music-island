@@ -57,6 +57,31 @@ fn a_busy_capture_retains_only_the_presented_silhouettes_still_in_place() {
 }
 
 #[test]
+fn opening_reuses_the_output_and_samples_the_same_desktop_pixel_as_widgets_mount() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let mut plates = surfaces();
+    plates.push(BackdropRegion { top: 75., ..plates[1].clone() });
+    let warm = LensLayout::capture_band(110., 130., 1., 0.);
+    let origin = POINT { x: 11, y: 7 };
+    let mut output = None;
+    for count in [1, 2, 3, 1] {
+        let scene = LensScene::from_regions(&plates[..count], 1., 0., settings()).unwrap();
+        let placement = output_bounds(output, warm, scene.bounds);
+        assert!(placement.contains(scene.bounds));
+        if let Some(first) = output { assert_eq!(placement, first); }
+        let tight = render_coordinates_at(&gpu, scene.clone(), origin)?;
+        let x = (scene.bounds.left - placement.left + 30) as usize;
+        let y = (scene.bounds.top - placement.top + 15) as usize;
+        let source_size = (scene.bounds.width + 40, scene.bounds.height + 24);
+        let reserved = render_coordinates_in(&gpu, scene.clone(), origin, placement, source_size)?;
+        assert_eq!(reserved[y * placement.width as usize + x], tight[15 * scene.bounds.width as usize + 30]);
+        output = Some(placement);
+    }
+    Ok(())
+}
+
+#[test]
 fn first_present_blends_monotonically_without_an_unfiltered_frame() -> Result<()> {
     let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
     let gpu = LensDevice::from_device(device, context)?;
@@ -134,7 +159,7 @@ fn cached_crop_keeps_the_player_and_nearby_widget_when_a_far_widget_appears() {
         Height: 1440,
     };
     let covered = scene
-        .inside_crop(POINT { x: 40, y: 25 }, crop, monitor)
+        .inside_crop(POINT { x: 40, y: 25 }, crop, monitor, None)
         .unwrap();
     assert_eq!(
         covered
@@ -153,7 +178,7 @@ fn cached_crop_keeps_the_player_and_nearby_widget_when_a_far_widget_appears() {
         (16, 120, 132)
     );
     assert!(scene
-        .inside_crop(POINT { x: 800, y: 200 }, crop, monitor)
+        .inside_crop(POINT { x: 800, y: 200 }, crop, monitor, None)
         .is_none());
 }
 
@@ -434,10 +459,20 @@ fn render_coordinates_at(
     scene: LensScene,
     origin: POINT,
 ) -> Result<Vec<[u8; 4]>> {
-    let width = scene.bounds.width;
-    let height = scene.bounds.height;
-    let source_width = width + 40;
-    let source_height = height + 24;
+    let bounds = scene.bounds;
+    render_coordinates_in(gpu, scene, origin, bounds, (bounds.width + 40, bounds.height + 24))
+}
+
+fn render_coordinates_in(
+    gpu: &LensDevice,
+    scene: LensScene,
+    origin: POINT,
+    placement: LensLayout,
+    (source_width, source_height): (u32, u32),
+) -> Result<Vec<[u8; 4]>> {
+    let width = placement.width;
+    let height = placement.height;
+    let origin = scene.bounds.origin_in(placement, origin);
     let texture = |w,
                    h,
                    usage,
@@ -508,8 +543,8 @@ fn render_coordinates_at(
         gpu.context.ClearRenderTargetView(&target, &[0.; 4]);
     }
     for (_, plate) in scene.surfaces {
-        let x = plate.left - scene.bounds.left;
-        let y = plate.top - scene.bounds.top;
+        let x = plate.left - placement.left;
+        let y = plate.top - placement.top;
         let constants = plate.shader_data(x, y, origin, source_width, source_height, 0);
         gpu.draw_surface(&target, &view, &constants);
     }

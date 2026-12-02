@@ -110,6 +110,20 @@ pub(crate) struct LensLayout {
 }
 
 impl LensLayout {
+    fn contains(self, other: Self) -> bool {
+        self.left <= other.left
+            && self.top <= other.top
+            && self.left + self.width as i32 >= other.left + other.width as i32
+            && self.top + self.height as i32 >= other.top + other.height as i32
+    }
+
+    fn origin_in(self, output: Self, origin: POINT) -> POINT {
+        POINT {
+            x: origin.x + output.left - self.left,
+            y: origin.y + output.top - self.top,
+        }
+    }
+
     fn union(self, other: Self) -> Self {
         let left = self.left.min(other.left);
         let top = self.top.min(other.top);
@@ -276,12 +290,21 @@ impl LensScene {
         Some(scene)
     }
 
-    fn inside_crop(&self, client: POINT, crop: RECT, monitor: SizeInt32) -> Option<Self> {
+    fn inside_crop(
+        &self,
+        client: POINT,
+        crop: RECT,
+        monitor: SizeInt32,
+        output: Option<LensLayout>,
+    ) -> Option<Self> {
         let surfaces: Vec<_> = self
             .surfaces
             .iter()
             .copied()
             .filter(|(_, s)| {
+                if output.is_some_and(|output| !output.contains(*s)) {
+                    return false;
+                }
                 let left = client.x + s.left;
                 let top = client.y + s.top;
                 let right = left + s.width as i32;
@@ -426,6 +449,7 @@ struct LensRenderer {
     gpu: LensDevice,
     swapchain: IDXGISwapChain1,
     target: Option<ID3D11RenderTargetView>,
+    output: Option<LensLayout>,
     layout: LensLayout,
     reveal_crop: Option<(LensLayout, Instant)>,
     surfaces: Vec<(usize, LensLayout)>,
@@ -605,6 +629,7 @@ impl DesktopLens {
             gpu,
             swapchain,
             target: None,
+            output: None,
             layout: band,
             reveal_crop: None,
             surfaces: Vec::new(),
@@ -677,11 +702,21 @@ impl DesktopLens {
         {
             return Ok(LensUpdate::Waiting);
         }
+        // A widget outside the reserved output can keep its DWM glass. Only
+        // moving the player itself may require rebuilding a visible buffer.
+        let output = renderer.output.filter(|output| {
+            scene.surfaces.iter().any(|(index, layout)| {
+                *index == scene.body && output.contains(*layout)
+            })
+        });
         let subset;
-        let scene = if renderer.frozen || renderer.cached_origin(scene.bounds)?.is_none() {
+        let scene = if renderer.frozen
+            || output.is_some_and(|output| !output.contains(scene.bounds))
+            || renderer.cached_origin(scene.bounds)?.is_none()
+        {
             let crop = renderer.source.as_ref().ok_or(E_FAIL)?.crop;
             let client = renderer.client_origin()?;
-            subset = scene.inside_crop(client, crop, renderer.source_size);
+            subset = scene.inside_crop(client, crop, renderer.source_size, output);
             if let Some(subset) = subset.as_ref().filter(|subset| {
                 renderer.frozen || subset.surfaces.iter().any(|(index, _)| *index == scene.body)
             }) {
@@ -701,8 +736,7 @@ impl DesktopLens {
         let layout = scene.bounds;
         // A nonblocking Present can defer an opacity or optical update while
         // the existing front buffer and visual are both still usable.
-        let kept_buffers = !renderer.preparing
-            && (layout.width, layout.height) == (renderer.layout.width, renderer.layout.height);
+        let previous_output = renderer.output;
         if renderer.preparing || layout != renderer.layout || renderer.surfaces != scene.surfaces {
             renderer.configure(scene)?;
         } else if !renderer.submitted {
@@ -711,16 +745,17 @@ impl DesktopLens {
             renderer.present_cached()?;
         }
         let submitted = renderer.submitted;
+        let output = renderer.output.ok_or(E_FAIL)?;
         if submitted && layout.snapshot {
             renderer.frozen = true;
         }
         drop(renderer);
-        if !submitted && self.visible && kept_buffers {
+        if !submitted && self.visible && previous_output == Some(output) {
             return Ok(LensUpdate::Busy);
         }
-        let bounds = (layout.left, layout.top, layout.width, layout.height);
+        let bounds = (output.left, output.top, output.width, output.height);
         if submitted && self.presented_bounds != Some(bounds) {
-            fit_visual(&self.visual, layout)?;
+            fit_visual(&self.visual, output)?;
             self.presented_bounds = Some(bounds);
         }
         self.show_frame(submitted, layout.snapshot)?;
@@ -792,22 +827,22 @@ impl LensRenderer {
         if self.preparing {
             self.reveal_crop = Some((previous, Instant::now()));
         }
-        let moved = (layout.left, layout.top) != (previous.left, previous.top);
-        let resized =
-            self.preparing || (layout.width, layout.height) != (previous.width, previous.height);
+        let output = output_bounds(self.output, previous, layout);
+        let resized = self.output != Some(output);
         if resized {
             unsafe {
                 self.gpu.context.OMSetRenderTargets(None, None);
                 self.target = None;
                 self.swapchain.ResizeBuffers(
                     0,
-                    layout.width,
-                    layout.height,
+                    output.width,
+                    output.height,
                     FORMAT,
                     DXGI_SWAP_CHAIN_FLAG(0),
                 )?;
             }
             self.target = Some(render_target(&self.gpu.device, &self.swapchain)?);
+            self.output = Some(output);
         }
         self.layout = layout;
         let shapes_changed = self.surfaces != scene.surfaces;
@@ -815,7 +850,7 @@ impl LensRenderer {
         self.preparing = false;
         self.redraw = true;
         self.present_attempts = 0;
-        if moved || resized || shapes_changed {
+        if layout != previous || resized || shapes_changed {
             self.submitted = false;
         }
         self.present_cached()
@@ -1073,13 +1108,15 @@ impl LensRenderer {
     fn render(&mut self, origin: POINT, tex_width: u32, tex_height: u32) -> Result<bool> {
         let crop_top = self.source.as_ref().ok_or(E_FAIL)?.crop.top;
         let target = self.target.clone().ok_or(E_FAIL)?;
+        let output = self.output.ok_or(E_FAIL)?;
+        let origin = self.layout.origin_in(output, origin);
         unsafe {
             self.gpu.context.ClearRenderTargetView(&target, &[0.; 4]);
         }
         for i in 0..self.surfaces.len() {
             let layout = self.surfaces[i].1;
-            let x = layout.left - self.layout.left;
-            let y = layout.top - self.layout.top;
+            let x = layout.left - output.left;
+            let y = layout.top - output.top;
             let view = self.filtered_source(layout.frost)?;
             let data = layout.shader_data(x, y, origin, tex_width, tex_height, crop_top);
             self.gpu.draw_surface(&target, &view, &data);
@@ -1114,6 +1151,21 @@ fn validate_size(layout: LensLayout) -> Result<()> {
         return Err(E_FAIL.into());
     }
     Ok(())
+}
+
+fn output_bounds(current: Option<LensLayout>, warm_band: LensLayout, scene: LensLayout) -> LensLayout {
+    if let Some(output) = current.filter(|output| output.contains(scene)) {
+        return output;
+    }
+    // Reserve room for widgets from the existing warm band. A transparent
+    // output margin is cheap and keeps the front buffer alive across reveals.
+    // Desktop capture and blur still use the tight scene after the reveal.
+    let reserved = scene.union(current.unwrap_or(warm_band));
+    if validate_size(reserved).is_ok() {
+        reserved
+    } else {
+        scene
+    }
 }
 
 fn fit_visual(visual: &SpriteVisual, layout: LensLayout) -> Result<()> {
