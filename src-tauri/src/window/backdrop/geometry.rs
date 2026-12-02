@@ -15,6 +15,10 @@ pub struct BackdropRegion {
     pub frost: Option<f64>,
     #[serde(default)]
     pub blur_radius: Option<f64>,
+    #[serde(default)]
+    pub bend: Option<f32>,
+    #[serde(default)]
+    pub dispersion: Option<f32>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -139,6 +143,10 @@ impl BackdropRegion {
             && self.top < frame.viewport_height
             && (0.0..=1.0).contains(&self.opacity)
             && self.frost.is_none_or(|frost| (0.0..=1.0).contains(&frost))
+            && self.bend.is_none_or(|bend| (0.0..=1.0).contains(&bend))
+            && self
+                .dispersion
+                .is_none_or(|dispersion| (0.0..=1.0).contains(&dispersion))
             && self
                 .blur_radius
                 .is_none_or(|radius| (0.0..=24.0).contains(&radius))
@@ -159,6 +167,8 @@ impl BackdropRegion {
             opacity: self.opacity * self.frost.unwrap_or(frost),
             frost: None,
             blur_radius: self.blur_radius.map(|radius| (radius * scale).min(32.0)),
+            bend: None,
+            dispersion: None,
         }
     }
 }
@@ -194,6 +204,8 @@ mod tests {
             opacity: 0.6,
             frost: None,
             blur_radius: None,
+            bend: None,
+            dispersion: None,
         };
         let physical = region.physical(1.5, 0.5);
         assert_eq!(
@@ -247,6 +259,8 @@ mod tests {
                 opacity: 1.0,
                 frost: None,
                 blur_radius: None,
+                bend: None,
+                dispersion: None,
             };
             25
         ];
@@ -284,6 +298,8 @@ mod tests {
             opacity: 0.6,
             frost: None,
             blur_radius: None,
+            bend: None,
+            dispersion: None,
         };
         frame.regions = vec![card.clone(), card.clone()];
         let lens = DesktopLensSettings {

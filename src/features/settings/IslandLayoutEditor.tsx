@@ -44,7 +44,8 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
   const theme = getInterfaceTheme(config)
   const glass = usesGlassMaterial(config)
   const material = getGlassMaterial(config)
-  const catalogGlass = useAdvancedGlass(glass ? getUiPrefs(config).advancedGlass : undefined, material)
+  const prefs = getUiPrefs(config)
+  const catalogGlass = useAdvancedGlass(glass ? prefs.advancedGlass : null, material, false, prefs.desktopGlassMode === 'system' ? false : prefs.desktopLens)
   const catalogStyle = { ...paletteStyle, ...glassMaterialStyle(material), ...getPreviewArtworkStyle(glass) } as CSSProperties
   const locale: Locale = config.appearance.locale === 'en' ? 'en' : 'ru'
   const labels = { ...names[locale], localServers: createTranslator(locale)('localServers.title') }

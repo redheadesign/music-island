@@ -3,7 +3,7 @@ SamplerState samplerLinear : register(s0);
 
 cbuffer Glass : register(b0) {
     float2 bodySize;
-    float2 cropOrigin;
+    float2 viewportOrigin;
     float2 inverseCropSize;
     float2 bodyOrigin; // In monitor pixels, relative to the sampled crop.
     float4 cornerRadii;
@@ -19,7 +19,7 @@ float4 vertex(uint index : SV_VertexID) : SV_POSITION {
 }
 
 float3 sampleDesktop(float2 p) {
-    return desktop.SampleLevel(samplerLinear, (p + cropOrigin) * inverseCropSize, 0).rgb;
+    return desktop.SampleLevel(samplerLinear, p * inverseCropSize, 0).rgb;
 }
 
 float3 spectralSample(float2 p, float2 fringe) {
@@ -28,6 +28,7 @@ float3 spectralSample(float2 p, float2 fringe) {
 }
 
 float4 pixel(float4 position : SV_POSITION) : SV_TARGET {
+    position.xy -= viewportOrigin;
     float2 p = position.xy - bodySize * .5;
     float radius = p.y < 0
         ? (p.x < 0 ? cornerRadii.x : cornerRadii.y)

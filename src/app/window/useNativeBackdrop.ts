@@ -25,6 +25,8 @@ export function measureNativeBackdropRegion(surface: HTMLElement, root: HTMLElem
   const style = styles.get(surface)!
   const override = parseFloat(style.getPropertyValue('--glass-region-frost'))
   const blurRadius = parseFloat(style.getPropertyValue('--glass-region-blur'))
+  const bend = parseFloat(style.getPropertyValue('--glass-region-bend'))
+  const dispersion = parseFloat(style.getPropertyValue('--glass-region-dispersion'))
   const scale = Math.min(rect.width / Math.max(surface.offsetWidth, 1), rect.height / Math.max(surface.offsetHeight, 1))
   const radius = (value: string) => {
     const parsed = Number.parseFloat(value) || 0
@@ -36,6 +38,8 @@ export function measureNativeBackdropRegion(surface: HTMLElement, root: HTMLElem
     opacity,
     ...(Number.isFinite(override) && override >= 0 && { frost: Math.min(1, override) }),
     ...(Number.isFinite(blurRadius) && blurRadius > 0 && { blurRadius: Math.min(24, blurRadius) }),
+    ...(Number.isFinite(bend) && { bend: Math.min(1, Math.max(0, bend)) }),
+    ...(Number.isFinite(dispersion) && { dispersion: Math.min(1, Math.max(0, dispersion)) }),
   }
 }
 
@@ -86,7 +90,7 @@ export function useNativeBackdrop(root: RefObject<HTMLElement | null>, enabled: 
         const region = measureNativeBackdropRegion(surface, node, styles)
         if (!region) continue
         const isBody = surface.classList.contains('island-card')
-        if ((region.frost ?? frostAmount.current) === 0 && !(isBody && lens.current)) continue
+        if ((region.frost ?? frostAmount.current) === 0 && !lens.current) continue
         if (isBody) {
           islandBody = regions.length
           if (lens.current) desktopLens = { ...lens.current, region: islandBody }

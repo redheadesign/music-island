@@ -160,7 +160,8 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
     }
   }
   const material = getGlassMaterial(config)
-  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? getUiPrefs(config).advancedGlass : undefined, material)
+  const prefs = getUiPrefs(config)
+  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? prefs.advancedGlass : null, material, false, prefs.desktopGlassMode === 'system' ? false : prefs.desktopLens)
   const playbackWave = getPlaybackWaveEnabled(config)
   const paletteStyle = getInterfacePaletteStyle(config)
   const style: CSSProperties & Record<`--${string}`, string | number | undefined> = {

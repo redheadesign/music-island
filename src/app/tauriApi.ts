@@ -32,6 +32,9 @@ export interface NativeBackdropRegion {
   frost?: number
   /** Optional additional native blur in CSS pixels. */
   blurRadius?: number
+  /** Independent bend and RGB dispersion, inheriting the desktop lens when omitted. */
+  bend?: number
+  dispersion?: number
 }
 
 export interface NativeBackdropFrame {

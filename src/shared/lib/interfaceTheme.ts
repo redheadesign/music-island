@@ -8,7 +8,7 @@ export type ThemeDefinition = {
   playbackWave?: boolean
 }
 
-export const DEFAULT_ISLAND_PLATE_TINT = '#303134'
+export const DEFAULT_ISLAND_PLATE_TINT = '#000000'
 
 export const INTERFACE_THEMES = {
   classic: { label: { ru: 'Классическая', en: 'Classic' }, material: 'classic' },
@@ -20,7 +20,7 @@ export const INTERFACE_THEMES = {
       '--radius-unit': '6px',
       '--island-button-fill': 'rgb(var(--glass-ink) / .08)',
       '--island-floating-fill': 'var(--island-plate-fill)',
-      '--island-track-fill': 'rgb(12 15 20 / .18)',
+      '--island-track-fill': 'rgb(12 15 20 / .38)',
       '--island-catalog-fill': 'rgb(var(--glass-ink) / .045)',
       '--island-plate-tint': DEFAULT_ISLAND_PLATE_TINT,
       '--island-widget-ink': '#fff',

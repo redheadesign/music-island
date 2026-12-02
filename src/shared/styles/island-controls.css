@@ -41,7 +41,9 @@
 /* One frosted plane for each action against the desktop. The preview and the
    catalog retain that material while rendering over their own backgrounds. */
 .island-root[data-interface-theme='glass'] button[data-island-control='floating'] {
-  backdrop-filter: var(--island-control-filter, var(--island-detached-filter, var(--glass-filter)));
+  --island-button-pigment: var(--island-plate-tint);
+  --island-button-pigment-weight: calc(100% - var(--island-plate-transmission) * 100%);
+  backdrop-filter: var(--island-control-filter, var(--island-detached-filter, blur(var(--glass-user-blur, 14px)) saturate(1.15) var(--glass-region-refraction, saturate(1))));
   mix-blend-mode: normal;
 }
 .island-root[data-interface-theme='glass'] [data-island-control='floating'] svg { filter: none; }
@@ -74,6 +76,22 @@
   background: none;
   box-shadow: none;
   backdrop-filter: none;
+}
+/* Keep the album visible outside the transport glyph. Its editor controls
+   affect this small lens; the full-size button remains the pointer target. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+  .island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'], [data-native-backdrop='unavailable'])
+    .play-button::before {
+    content: '';
+    position: absolute;
+    inset: 14%;
+    border-radius: var(--radius-round);
+    background: var(--island-transport-fill, transparent);
+    box-shadow: var(--island-transport-rim, none);
+    backdrop-filter: var(--island-control-filter, none);
+    pointer-events: none;
+  }
+  .island-root[data-interface-theme='glass'] .playback-morph { position: relative; }
 }
 .island-root[data-interface-theme='glass'] .play-button:enabled:active { opacity: .78; }
 

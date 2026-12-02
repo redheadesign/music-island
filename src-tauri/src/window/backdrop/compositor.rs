@@ -32,7 +32,7 @@ mod desktop_lens;
 #[path = "optics.rs"]
 mod optics;
 use desktop_lens::{DesktopLens, LensDevice};
-pub(super) use desktop_lens::{LensLayout, LENS_FRAME, LENS_PRESENT_TIMER, LENS_RETRY};
+pub(super) use desktop_lens::{LensLayout, LensScene, LENS_FRAME, LENS_PRESENT_TIMER, LENS_RETRY};
 
 pub(super) const LENS_HANDOFF_TIMER: usize = 0x4d49_4c48;
 const HANDOFF_DURATION: Duration = Duration::from_millis(90);
@@ -46,10 +46,10 @@ pub(super) struct HostBackdrop {
     brush: CompositionBackdropBrush,
     frost_factory: OnceCell<Option<CompositionEffectFactory>>,
     lens: Option<DesktopLens>,
-    lens_region: Option<usize>,
+    lens_regions: Vec<usize>,
     lens_lease: Weak<()>,
     opening: LensOpening,
-    pending_layout: Option<(usize, LensLayout)>,
+    pending_layout: Option<Arc<LensScene>>,
     wait_started: Option<Instant>,
     blend_started: Option<Instant>,
     handoff_timer: bool,
@@ -140,7 +140,7 @@ impl HostBackdrop {
                 brush,
                 frost_factory: OnceCell::new(),
                 lens: None,
-                lens_region: None,
+                lens_regions: Vec::new(),
                 lens_lease: Weak::new(),
                 opening: LensOpening::default(),
                 pending_layout: None,
@@ -197,7 +197,7 @@ impl HostBackdrop {
         self.wait_started = None;
         self.blend_started = None;
         self.lens = None;
-        let _ = self.restore_system_region();
+        let _ = self.restore_system_regions();
     }
 
     pub(super) fn prepare_capture(&mut self, band: LensLayout) {
@@ -210,11 +210,11 @@ impl HostBackdrop {
 
     /// Show DWM immediately. Only the latest requested shape is retried while
     /// the device or capture worker is busy. All timers belong to this HWND.
-    pub(super) fn configure_lens(&mut self, index: usize, layout: LensLayout) {
+    pub(super) fn configure_lens(&mut self, scene: Arc<LensScene>) {
         if self.opening == LensOpening::System || self.device_unavailable {
             return;
         }
-        self.pending_layout = Some((index, layout));
+        self.pending_layout = Some(scene);
         self.update_handoff();
     }
 
@@ -232,36 +232,42 @@ impl HostBackdrop {
     }
 
     fn advance_handoff(&mut self) -> windows::core::Result<bool> {
-        if let Some((index, layout)) = self.pending_layout {
+        if let Some(scene) = self.pending_layout.clone() {
             self.poll_preparation()?;
             let ready = match self.lens.as_mut() {
-                Some(lens) => lens.configure(layout)?,
-                None => false,
+                Some(lens) => lens.configure(&scene)?,
+                None => None,
             };
-            if ready {
+            if let Some(covered) = ready {
                 self.pending_layout = None;
                 let was_waiting = self.wait_started.take().is_some();
                 self.capture_band = None;
-                if self.opening.presented(true) && was_waiting && !layout.reduced_motion {
+                if self.opening.presented(true) && was_waiting && !scene.bounds.reduced_motion {
                     self.blend_started = Some(Instant::now());
                 }
-                if self.lens_region != Some(index) {
-                    self.restore_system_region()?;
-                    self.lens_region = Some(index);
+                if self.lens_regions != covered {
+                    self.restore_system_regions()?;
+                    self.lens_regions = covered;
                 }
+                if self.lens_regions.is_empty() { self.blend_started = None; }
             } else if self.wait_started.get_or_insert_with(Instant::now).elapsed() >= CAPTURE_TIMEOUT {
                 // A capture that never supplies a frame must not poll forever.
                 self.opening = LensOpening::System;
                 self.stop_lens();
                 return Ok(false);
+            } else if !self.lens_regions.is_empty() {
+                // Never leave stale silhouettes in the gaps while a moved or resized
+                // layout waits for the next desktop crop.
+                if let Some(lens) = &mut self.lens { lens.hide()?; }
+                self.restore_system_regions()?;
             }
         }
-        if let Some(index) = self.lens_region {
+        if !self.lens_regions.is_empty() {
             let mix = self.blend_started.map_or(1.0, |start| {
                 (start.elapsed().as_secs_f32() / HANDOFF_DURATION.as_secs_f32()).min(1.0)
             });
             if let Some(lens) = &self.lens { lens.set_mix(mix)?; }
-            if let Some(region) = self.regions.get(index) {
+            for region in self.lens_regions.iter().filter_map(|&index| self.regions.get(index)) {
                 region.group.SetIsVisible(mix < 1.0)?;
                 if mix < 1.0 {
                     let opacity = region.previous.as_ref().map_or(1.0, |r| r.opacity as f32);
@@ -273,8 +279,8 @@ impl HostBackdrop {
         Ok(self.pending_layout.is_some() || self.blend_started.is_some())
     }
 
-    fn restore_system_region(&mut self) -> windows::core::Result<()> {
-        if let Some(region) = self.lens_region.take().and_then(|i| self.regions.get(i)) {
+    fn restore_system_regions(&mut self) -> windows::core::Result<()> {
+        for region in self.lens_regions.drain(..).filter_map(|index| self.regions.get(index)) {
             let opacity = region.previous.as_ref().map_or(1.0, |r| r.opacity as f32);
             region.group.SetOpacity(opacity)?;
             region.group.SetIsVisible(true)?;

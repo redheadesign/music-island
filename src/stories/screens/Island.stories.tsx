@@ -6,7 +6,7 @@ import { OverlayShell } from '../../features/overlay/OverlayShell'
 import type { IslandAppState, OverlayMode } from '../../app/useIslandApp'
 import type { MediaSnapshot } from '../../shared/lib/types'
 import type { LocalServer } from '../../shared/lib/localServerTypes'
-import type { AdvancedGlassOverrides } from '../../shared/lib/advancedGlass'
+import { normalizeDesktopLens, type AdvancedGlassOverrides } from '../../shared/lib/advancedGlass'
 import { normalizeInterfaceTheme, type InterfaceThemeId } from '../../shared/lib/interfaceTheme'
 import { getIslandLayout, moveIslandElement, withIslandLayout } from '../../shared/lib/islandLayout'
 import { getUiPrefs } from '../../shared/lib/uiPrefs'
@@ -30,7 +30,7 @@ function IslandPreview({
   assistantLimits = false,
   claudeLimits = false,
   localServersMode,
-  localServersWidgetScale = 100,
+  localServersWidgetScale,
   latestMessageMode,
   interfaceTheme,
   artwork = 'warm',
@@ -39,6 +39,7 @@ function IslandPreview({
   playbackWaveEnabled = true,
   activeWave = false,
   advancedGlass,
+  desktopBend,
   factoryAppearance = false,
   includeSeek = false,
 }: {
@@ -64,6 +65,7 @@ function IslandPreview({
   playbackWaveEnabled?: boolean
   activeWave?: boolean
   advancedGlass?: AdvancedGlassOverrides
+  desktopBend?: number
   factoryAppearance?: boolean
   includeSeek?: boolean
 }) {
@@ -108,7 +110,9 @@ function IslandPreview({
         enabled: latestMessageMode ? ['dictation'] : config.plugins.enabled,
         settings: {
           ...config.plugins.settings,
-          ui: { ...ui, ...(advancedGlass && { advancedGlass }), playbackWaveEnabled, localServersEnabled: ui.localServersEnabled ?? Boolean(localServersMode), localServersWidgetScale, showLatestDictationMessage: Boolean(latestMessageMode), forceIslandUpdateBanner: update && !ui.islandUpdateSnoozedUntil },
+          ui: { ...ui, ...(advancedGlass && { advancedGlass }),
+            ...(desktopBend !== undefined && { desktopLens: { ...normalizeDesktopLens(ui.desktopLens), bend: desktopBend } }),
+            playbackWaveEnabled, localServersEnabled: ui.localServersEnabled ?? Boolean(localServersMode), localServersWidgetScale: localServersWidgetScale ?? ui.localServersWidgetScale, showLatestDictationMessage: Boolean(latestMessageMode), forceIslandUpdateBanner: update && !ui.islandUpdateSnoozedUntil },
           usage: { codexEnabled: assistantLimits, claudeEnabled: claudeLimits },
         },
       },
@@ -245,7 +249,7 @@ export const FactoryGlass: StoryObj<typeof meta> = {
       expect(node).toBeInTheDocument()
       return node!
     })
-    await expect(surface.style.getPropertyValue('--glass-frost-strength')).toBe('0.2')
+    await expect(surface.style.getPropertyValue('--glass-frost-strength')).toBe('0.44')
     await waitFor(() => expect(canvasElement.querySelector('.island-local-servers')).toBeInTheDocument())
     await waitFor(() => expect(canvasElement.querySelector('.island-feedback__ambient')).toHaveAttribute('data-bass-gain', '3'))
     if (matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)').matches) return
@@ -291,7 +295,8 @@ export const AdvancedGlassSurfaces: StoryObj<typeof meta> = {
     const fill = track.querySelector<HTMLElement>('.progress-fill')!
     const card = root.querySelector<HTMLElement>('.island-card')!
     const lens = root.querySelector<HTMLElement>('.island-card .lg-glass')!
-    await expect(root.querySelectorAll('filter[id^="glass-optics-"]')).toHaveLength(1)
+    // The global desktop field and the three identical local overrides use two definitions.
+    await expect(root.querySelectorAll('filter[id^="glass-optics-"]')).toHaveLength(2)
     await expect(getComputedStyle(lens).boxShadow).toBe('none')
     await expect(getComputedStyle(lens).backdropFilter).toContain('blur(6.5px)')
     await expect(parseFloat(getComputedStyle(card).getPropertyValue('--glass-region-blur'))).toBeCloseTo(4.875)
@@ -341,7 +346,6 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
       return element!
     })
     const frame = card.querySelector<HTMLElement>(':scope > .island-glass-optic')!
-    await expect(card.closest('.island-root')!.querySelector(':scope > style, filter[id^="glass-optics-"]')).toBeNull()
     await expect(frame).toHaveAttribute('aria-hidden', 'true')
     await expect(getComputedStyle(frame).pointerEvents).toBe('none')
     await expect(getComputedStyle(frame).overflow).toBe('hidden')
@@ -357,21 +361,25 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
     await expect(radius).toBeGreaterThan(0)
     await expect(parseFloat(getComputedStyle(lens).borderTopLeftRadius)).toBe(radius)
     await expect(parseFloat(getComputedStyle(lens).top)).toBe(-radius)
-    // The first rendered surface has its optical field, with one displacement pass.
+    // The browser samples one shared optical field on each visible plate.
     if (/Chrom(?:e|ium)\//.test(navigator.userAgent)) {
-      await expect(getComputedStyle(lens).backdropFilter).toContain('glisse-bezel-')
-      await expect(frame.querySelectorAll('feDisplacementMap')).toHaveLength(1)
+      const filters = card.closest('.island-root')!.querySelectorAll('filter[id^="glass-optics-"]')
+      await expect(filters).toHaveLength(1)
+      await expect(getComputedStyle(lens).backdropFilter).toContain(filters[0].id)
+      await expect(filters[0].querySelectorAll('feDisplacementMap')).toHaveLength(3)
     }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const move = (target: Element, x: number, y: number) => target.dispatchEvent(
       new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: y }),
     )
     const edge = card.getBoundingClientRect()
+    const restingSheen = getComputedStyle(frame, '::after').backgroundImage
+    await expect(restingSheen).toContain('linear-gradient')
     card.style.setProperty('--glass-parallax-strength', '1')
     for (const x of [.1, .9]) {
       move(card, edge.left + edge.width * x, edge.top + edge.height / 2)
       await new Promise(requestAnimationFrame)
-      await expect(getComputedStyle(frame, '::after').backgroundImage).toBe('none')
+      await expect(getComputedStyle(frame, '::after').backgroundImage).toBe(restingSheen)
       await expect(frame.style.getPropertyValue('--glass-light-x')).toBe('')
     }
     card.style.removeProperty('--glass-parallax-strength')
@@ -383,7 +391,7 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
       move(control.querySelector('svg, span') ?? control, left + width / 2, top + height / 2)
       await waitFor(() => expect(control).toHaveAttribute('data-glass-light'))
       await expect(card).not.toHaveAttribute('data-glass-light')
-      await expect(getComputedStyle(frame, '::after').backgroundImage).toBe('none')
+      await expect(getComputedStyle(frame, '::after').backgroundImage).toBe(restingSheen)
       const idle = getComputedStyle(lens, '::after')
       await expect(idle.opacity).toBe('0')
       await expect(idle.backgroundImage).toBe('none')
@@ -430,7 +438,7 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
         await expect(reaction.getBoundingClientRect().height / seek.getBoundingClientRect().height).toBeCloseTo(.75)
       }
       const codex = canvasElement.querySelector('.usage-chip__compact-provider[data-usage-provider="codex"]')!
-      await expect(documentView.getComputedStyle(codex).boxShadow).not.toContain('inset')
+      await expect(documentView.getComputedStyle(codex).boxShadow).toContain('inset')
     }
     await expect(documentView.getComputedStyle(settings).boxShadow).not.toBe('none')
     if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
@@ -906,7 +914,7 @@ export const LatestDictationExpanded: StoryObj<typeof meta> = {
     for (const widget of [servers, latest]) {
       const style = getComputedStyle(widget)
       await expect(style.borderWidth).toBe('0px')
-      await expect(style.boxShadow).not.toContain('inset')
+      if (widget.closest('[data-interface-theme="classic"]')) await expect(style.boxShadow).not.toContain('inset')
     }
   },
 }
@@ -963,15 +971,21 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
     if (matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
     const panels = surfaces.map(surface => getComputedStyle(surface))
     const player = canvasElement.querySelector<HTMLElement>('.island-card')!
-    // Artwork colors remain in the progress and wave. The base has no
-    // directional highlight in the top-left corner.
+    // The player samples the desktop below its art. Its optic paints the same
+    // neutral tint and stationary highlight as the separate widget panels.
     await expect(getComputedStyle(player).backgroundImage).toBe('none')
     const optic = player.querySelector('.island-glass-optic')!
     await expect(panels[0].backgroundColor).toBe(getComputedStyle(optic, '::after').backgroundColor)
+    const restingSheen = getComputedStyle(optic, '::after').backgroundImage
+    await expect(restingSheen).toContain('linear-gradient')
+    const field = player.querySelector('.lg-glass')!
+    const sharedOptic = getComputedStyle(field).backdropFilter.match(/url\([^)]+\)/)?.[0]
+    await expect(sharedOptic).toBeDefined()
     for (const surface of panels) {
       await expect(surface.backgroundColor).toBe(panels[0].backgroundColor)
       await expect(surface.backdropFilter).toContain('blur(')
-      await expect(surface.backgroundImage).toBe(panels[0].backgroundImage)
+      await expect(surface.backdropFilter).toContain(sharedOptic!)
+      await expect(surface.backgroundImage).toBe(restingSheen)
     }
     const root = player.closest<HTMLElement>('.island-root')!
     const previousEdge = root.style.getPropertyValue('--glass-edge-strength')
@@ -992,6 +1006,44 @@ export const FactoryGlassWidgetPanels: StoryObj<typeof meta> = {
   ...GlassWidgetPanels,
   name: 'Стекло · виджеты с заводскими настройками',
   args: { ...GlassWidgetPanels.args, factoryAppearance: true, width: 117, scale: 82 },
+}
+
+// Hard edges in this desktop test pattern make displacement and blur visible.
+// Only the backdrop changes between stories. OverlayShell owns the material.
+function glassTestBackdrop(base: string, light: string, dark: string) {
+  const image = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+    <path fill="${base}" d="M0 0h1000v620H0z"/>
+    <g transform="rotate(-24 500 310)">
+      <path fill="${light}" d="M-200 158h1400v146H-200z"/>
+      <path fill="${dark}" d="M-200 354h1400v86H-200zM-200 467h1400v5H-200z"/>
+    </g>
+    <path fill="${dark}" d="M248 0h18v620h-18zM499 0h14v620h-14zM746 0h18v620h-18z"/>
+  </svg>`
+  return `data:image/svg+xml,${encodeURIComponent(image)}`
+}
+
+export const FactoryGlassDarkDesktop: StoryObj<typeof meta> = {
+  ...FactoryGlassWidgetPanels,
+  name: 'Заводское стекло · тёмный рабочий стол',
+  args: { ...FactoryGlassWidgetPanels.args, activeWave: true },
+  argTypes: { desktopBend: { name: 'Преломление фона', control: { type: 'range', min: 0, max: 1, step: 0.01 } } },
+  parameters: { workshop: { height: 620, backdrop: glassTestBackdrop('#363940', '#626770', '#25272d') } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('slider', { name: /Позиция трека|Seek track/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Выключить подборку Энергичная' })).toBeVisible()
+    for (const selector of ['[data-usage-provider="codex"]', '[data-usage-provider="claude"]']) {
+      await waitFor(() => expect(canvasElement.querySelector(selector)).toBeVisible())
+    }
+    await expect(await canvas.findByRole('region', { name: /Локальные серверы|Local servers/ })).toBeVisible()
+    await expect(await canvas.findByRole('region', { name: /Последняя запись|Latest transcript/ })).toBeVisible()
+  },
+}
+
+export const FactoryGlassLightDesktop: StoryObj<typeof meta> = {
+  ...FactoryGlassDarkDesktop,
+  name: 'Заводское стекло · светлый рабочий стол',
+  parameters: { workshop: { height: 620, backdrop: glassTestBackdrop('#dedbd4', '#faf8f2', '#8d949c') } },
 }
 
 export const LatestDictationNarrow: StoryObj<typeof meta> = {

@@ -6,6 +6,7 @@ import { checkGlassFrost, checkGlassReadingTone, checkIslandWidgetTransmission, 
 import { checkIslandReveal, recordIslandReveal } from './check-island-reveal.mjs'
 
 const criticalStories = [
+  'screens-island--factory-glass-dark-desktop', 'screens-island--factory-glass-light-desktop',
   'foundations-interfacetheme--third-theme', 'screens-settings--retry-failed-save', 'screens-settings--unreadable-profile',
   'screens-settings--default', 'screens-settings--material-at-minimum-size', 'screens-settings--glass-playback-background', 'screens-settings--glass-material-tuning',
   'screens-settings--theme-switch', 'molecules-interfacepalettepicker--presets',

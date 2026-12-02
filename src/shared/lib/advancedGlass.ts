@@ -1,4 +1,5 @@
 import type { GlassMaterial } from './glassMaterialTokens'
+import defaultAppearance from './defaultAppearance.json'
 import { DEFAULT_ISLAND_PLATE_TINT } from './interfaceTheme'
 
 export interface DesktopLens {
@@ -12,7 +13,7 @@ export function normalizeDesktopGlassMode(value: unknown): DesktopGlassMode {
   return value === 'system' || value === 'snapshot' ? value : 'lens'
 }
 
-export const DESKTOP_LENS_DEFAULTS: Readonly<DesktopLens> = { bend: .46, dispersion: .14 }
+export const DESKTOP_LENS_DEFAULTS: Readonly<DesktopLens> = defaultAppearance.ui.desktopLens
 
 export function normalizeDesktopLens(value?: Partial<DesktopLens>): DesktopLens {
   const dial = (key: keyof DesktopLens) => {
@@ -48,6 +49,7 @@ export interface GlassSurfaceSettings {
 export type AdvancedGlassOverrides = Partial<Record<GlassSurfaceId, Partial<GlassSurfaceSettings>>>
 
 const defaultSurfacePaint: Partial<Record<GlassSurfaceId, string>> = {
+  buttons: '#f4f4f4',
   progressTrack: '#0c0f14',
   progressFill: '#696b71',
 }
@@ -57,9 +59,14 @@ export const usesIslandPlate = (id: GlassSurfaceId) => islandPlates.has(id)
 
 export function getSurfaceDefaults(id: GlassSurfaceId, base: GlassMaterial): GlassSurfaceSettings {
   const nested = ['transport', 'buttons', 'progressTrack', 'progressFill'].includes(id)
+  let transparency = base.transparency
+  if (usesIslandPlate(id)) transparency = Math.round(base.transparency * .61)
+  if (id === 'buttons') transparency = 92
+  if (id === 'progressTrack') transparency = 62
+  if (id === 'progressFill') transparency = 0
   return {
     bend: 0, dispersion: 0, frost: nested ? 0 : Math.round(base.frost * .32 * 10) / 10,
-    rim: .13, transparency: id === 'progressFill' ? 0 : base.transparency,
+    rim: .13, transparency,
     parallax: base.parallax, highlight: base.highlight, edge: base.edge,
     background: usesIslandPlate(id) ? DEFAULT_ISLAND_PLATE_TINT : defaultSurfacePaint[id] ?? '#080808', text: '#f4f4f1',
     height: 64, radius: 32, textSize: 18, brightness: 100,

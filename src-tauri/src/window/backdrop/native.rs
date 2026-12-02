@@ -1,8 +1,8 @@
 use super::{
-    compositor::{HostBackdrop, LensLayout, LENS_FRAME, LENS_HANDOFF_TIMER, LENS_PRESENT_TIMER, LENS_RETRY},
+    compositor::{HostBackdrop, LensLayout, LensScene, LENS_FRAME, LENS_HANDOFF_TIMER, LENS_PRESENT_TIMER, LENS_RETRY},
     BackdropFrame, BackdropRegion,
 };
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 use tauri::{AppHandle, Emitter};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
@@ -26,7 +26,7 @@ struct State {
     unsupported: bool,
     policy: Option<bool>,
     frame: Option<(f64, f64, Vec<BackdropRegion>)>,
-    lens: Option<(usize, LensLayout)>,
+    lens: Option<Arc<LensScene>>,
 }
 struct WindowEvents {
     app: AppHandle,
@@ -153,6 +153,10 @@ pub(super) fn apply(
         let shown =
             unsafe { IsWindowVisible(hwnd) }.as_bool() && !unsafe { IsIconic(hwnd) }.as_bool();
         let settings = (label == "main").then_some(frame.lens).flatten();
+        if state.lens.as_ref().zip(settings).is_some_and(|(old, next)| old.bounds.snapshot != next.snapshot) {
+            compositor.clear_lens();
+            state.lens = None;
+        }
         let pending_frost = frame.prepare_frost.filter(|_| {
             shown
                 && label == "main"
@@ -194,17 +198,9 @@ pub(super) fn apply(
             frame.viewport_height * frame.scale,
             frame.host_regions(settings),
         );
-        let lens = settings.map(|settings| {
-            (
-                settings.region,
-                LensLayout::new(
-                    &frame.regions[settings.region],
-                    frame.scale,
-                    frame.frost,
-                    settings,
-                ),
-            )
-        });
+        let lens = settings
+            .and_then(|s| LensScene::from_regions(&frame.regions, frame.scale, frame.frost, s))
+            .map(Arc::new);
         let geometry_changed = state.frame.as_ref() != Some(&geometry);
         if geometry_changed {
             if compositor
@@ -217,9 +213,9 @@ pub(super) fn apply(
             }
             state.frame = Some(geometry);
         }
-        if let Some((index, layout)) = lens {
+        if let Some(scene) = &lens {
             if geometry_changed || lens != state.lens {
-                compositor.configure_lens(index, layout);
+                compositor.configure_lens(Arc::clone(scene));
             }
         } else if !preparing {
             compositor.clear_lens();

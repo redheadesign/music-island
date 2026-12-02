@@ -171,8 +171,8 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     ? null : hasSession && playbackStatus === 'playing'
   const overlay = useRef<HTMLElement>(null)
   const glassMaterial = useMemo(() => getGlassMaterial(config), [config])
-  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? uiPrefs.advancedGlass : undefined, glassMaterial)
   const glassMode = normalizeDesktopGlassMode(uiPrefs.desktopGlassMode)
+  const advanced = useAdvancedGlass(usesGlassMaterial(config) ? uiPrefs.advancedGlass : null, glassMaterial, false, glassMode === 'system' ? false : uiPrefs.desktopLens)
   const desktopLens = useMemo(() => glassMode === 'system' ? undefined : {
     ...normalizeDesktopLens(uiPrefs.desktopLens), snapshot: glassMode === 'snapshot', reducedMotion: Boolean(reducedMotion),
   }, [glassMode, uiPrefs.desktopLens, reducedMotion])

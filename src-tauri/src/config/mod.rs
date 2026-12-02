@@ -12,7 +12,7 @@ const UI_PREFS_KEY: &str = "ui";
 const INTERFACE_THEME_KEY: &str = "interfaceTheme";
 const GLASS_DEFAULT_MARKER: &str = "interfaceThemeGlassDefaultApplied";
 const STOCK_GLASS_MARKER: &str = "islandGlassPresetRevision";
-const STOCK_GLASS_REVISION: u64 = 1;
+const STOCK_GLASS_REVISION: u64 = 2;
 const DEFAULT_INTERFACE_THEME: &str = "glass";
 const PLAYBACK_WAVE_KEY: &str = "playbackWaveEnabled";
 
@@ -33,10 +33,35 @@ fn appearance_defaults() -> &'static AppearanceDefaults {
 
 fn apply_stock_glass_once(ui: &mut Map<String, Value>) -> bool {
     use serde_json::json;
-    if ui.get(STOCK_GLASS_MARKER).and_then(Value::as_u64).unwrap_or(0) >= STOCK_GLASS_REVISION {
+    let revision = ui.get(STOCK_GLASS_MARKER).and_then(Value::as_u64).unwrap_or(0);
+    if revision >= STOCK_GLASS_REVISION {
         return false;
     }
     let defaults = &appearance_defaults().ui;
+    if revision == 0 {
+        migrate_legacy_glass(ui, defaults);
+    }
+    if ui.get("glassMaterial") == Some(&json!({
+        "transparency": 100, "frost": 20, "parallax": 100, "highlight": 42, "edge": 50
+    })) {
+        ui.insert("glassMaterial".into(), defaults["glassMaterial"].clone());
+    }
+    if let Some(surfaces) = ui.get_mut("advancedGlass").and_then(Value::as_object_mut) {
+        for (surface, previous) in [
+            ("body", json!({ "frost": 6.4 })),
+            ("transport", json!({ "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259" })),
+        ] {
+            if surfaces.get(surface) == Some(&previous) {
+                surfaces.insert(surface.into(), defaults["advancedGlass"][surface].clone());
+            }
+        }
+    }
+    ui.insert(STOCK_GLASS_MARKER.into(), STOCK_GLASS_REVISION.into());
+    true
+}
+
+fn migrate_legacy_glass(ui: &mut Map<String, Value>, defaults: &Map<String, Value>) {
+    use serde_json::json;
     if ui.get("glassMaterial") == Some(&json!({
         "transparency": 90, "frost": 86, "parallax": 91, "highlight": 40, "edge": 61
     })) {
@@ -80,8 +105,6 @@ fn apply_stock_glass_once(ui: &mut Map<String, Value>) -> bool {
     })) {
         ui.insert("dictationAppearance".into(), defaults["dictationAppearance"].clone());
     }
-    ui.insert(STOCK_GLASS_MARKER.into(), STOCK_GLASS_REVISION.into());
-    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -647,8 +670,8 @@ mod tests {
     fn softens_only_the_previous_default_island_frost() {
         use serde_json::json;
         for (body, expected) in [
-            (json!({ "frost": 24 }), json!({ "frost": 6.4 })),
-            (json!({ "frost": 18 }), json!({ "frost": 6.4 })),
+            (json!({ "frost": 24 }), json!({ "frost": 14.1 })),
+            (json!({ "frost": 18 }), json!({ "frost": 14.1 })),
             (json!({ "frost": 24, "transparency": 84 }), json!({ "frost": 24, "transparency": 84 })),
             (json!({ "frost": 27 }), json!({ "frost": 27 })),
         ] {
@@ -674,9 +697,7 @@ mod tests {
         });
         assert!(config.migrate_interface_preferences());
         let saved = &config.plugins.settings[UI_PREFS_KEY];
-        assert_eq!(saved["glassMaterial"], json!({
-            "transparency": 100, "frost": 20, "parallax": 100, "highlight": 42, "edge": 50
-        }));
+        assert_eq!(saved["glassMaterial"], appearance_defaults().ui["glassMaterial"]);
         assert!(saved["advancedGlass"]["progressTrack"].get("parallax").is_none());
 
         let state = ConfigState::from_config(config);
@@ -696,6 +717,42 @@ mod tests {
         assert_eq!(saved["glassMaterial"]["parallax"], 0);
         assert_eq!(saved["advancedGlass"]["progressTrack"]["parallax"], 0);
         assert_eq!(saved["advancedGlass"]["body"]["frost"], 18);
+    }
+
+    #[test]
+    fn glass_v2_updates_only_unmodified_v1_surfaces() {
+        use serde_json::json;
+        let defaults = &appearance_defaults().ui;
+        let mut config = AppConfig::default();
+        let ui = config.plugins.ui_preferences_mut();
+        ui.insert(STOCK_GLASS_MARKER.into(), 1.into());
+        ui.insert(INTERFACE_THEME_KEY.into(), "classic".into());
+        ui.insert("desktopGlassMode".into(), "system".into());
+        ui.insert("glassMaterial".into(), json!({
+            "transparency": 100, "frost": 20, "parallax": 100, "highlight": 42, "edge": 50
+        }));
+        ui["advancedGlass"]["body"] = json!({ "frost": 6.4 });
+        ui["advancedGlass"]["transport"] = json!({
+            "bend": 0, "dispersion": 0, "frost": 5.7, "transparency": 82, "background": "#495259"
+        });
+        assert!(config.migrate_interface_preferences());
+        let ui = config.plugins.ui_preferences_mut();
+        assert_eq!(ui["glassMaterial"], defaults["glassMaterial"]);
+        assert_eq!(ui["advancedGlass"]["body"], defaults["advancedGlass"]["body"]);
+        assert_eq!(ui["advancedGlass"]["transport"], defaults["advancedGlass"]["transport"]);
+        assert_eq!(ui["desktopGlassMode"], "system");
+        assert_eq!(ui[INTERFACE_THEME_KEY], "classic");
+
+        ui.insert(STOCK_GLASS_MARKER.into(), 1.into());
+        ui["glassMaterial"]["frost"] = json!(0);
+        ui["advancedGlass"]["body"] = json!({ "frost": 24 });
+        ui["advancedGlass"]["transport"]["background"] = json!("#ffcc99");
+        assert!(config.migrate_interface_preferences());
+        let saved = &config.plugins.settings[UI_PREFS_KEY];
+        assert_eq!(saved["glassMaterial"]["frost"], 0);
+        assert_eq!(saved["advancedGlass"]["body"], json!({ "frost": 24 }));
+        assert_eq!(saved["advancedGlass"]["transport"]["background"], "#ffcc99");
+        assert!(!config.migrate_interface_preferences());
     }
 
     #[test]

@@ -151,6 +151,8 @@ fn only_the_actual_silhouette_blurs_the_underlying_checker() -> windows::core::R
                 opacity: 1.0,
                 frost: None,
                 blur_radius: None,
+                bend: None,
+                dispersion: None,
             },
             BackdropRegion {
                 left: 20.0,
@@ -161,6 +163,8 @@ fn only_the_actual_silhouette_blurs_the_underlying_checker() -> windows::core::R
                 opacity: 1.0,
                 frost: None,
                 blur_radius: None,
+                bend: None,
+                dispersion: None,
             },
         ];
         let regions = |frost| {

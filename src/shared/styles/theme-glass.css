@@ -33,9 +33,9 @@
   --glass-reading-fill: rgb(8 8 8 / calc(1 - var(--glass-reading-transmission)));
   --glass-reading-secondary: #eeeee9;
   --glass-edge-width: calc(.5px + 1.5px * var(--glass-edge-strength, .5));
-  /* A single neutral plate for the player, detached widgets and recorder.
-     Cap transmission so their small white labels remain readable over white. */
-  --island-plate-transmission: min(.32, calc(var(--glass-island-transmission) * .46));
+  /* At full strength the desktop supplies 61% of the plate. Text has its
+     own narrow contrast edge so the space around it can stay translucent. */
+  --island-plate-transmission: calc(.61 * var(--glass-transparency));
   --island-plate-fill: color-mix(in srgb, var(--island-plate-tint), transparent calc(var(--island-plate-transmission) * 100%));
   /* Buttons on a frosted plane only add tint and a specular edge. Cap the
      combined transmission behind labels, regardless of the desktop color. */
@@ -43,6 +43,13 @@
   --glass-layer-tint: rgb(8 8 8 / calc(.32 - .18 * var(--glass-transparency)));
   --glass-island-opaque: #242424;
   --glass-depth: 0 9px 32px -16px rgb(0 0 0 / .46);
+  --island-plate-rim: inset 0 0 0 1px rgb(250 250 250 / .14),
+    inset 0 var(--glass-edge-width) rgb(255 255 255 / calc(.44 * var(--glass-highlight))),
+    inset 0 calc(0px - var(--glass-edge-width)) rgb(255 255 255 / calc(.16 * var(--glass-highlight)));
+  --island-plate-shadow: 0 5px 15px rgb(0 0 0 / .15);
+  --island-reading-outline: 0 0 0;
+  --island-button-pigment: rgb(var(--glass-ink));
+  --island-button-pigment-weight: 8%;
   --shadow-control-depth: 0 2px 10px -4px rgb(0 0 0 / .48);
   --glass-filter: var(--glass-user-filter, blur(var(--glass-blur)) saturate(var(--glass-saturation)));
   --glass-frost-filter: blur(min(3.5px, var(--glass-blur))) saturate(var(--glass-saturation));
@@ -131,6 +138,7 @@
     --glass-panel-opacity: 100%;
     --glass-button-opacity: 100%;
     --glass-popup-opacity: 100%;
+    --island-plate-fill: var(--glass-island-opaque);
   }
 }
 @media (prefers-contrast: more) {

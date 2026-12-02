@@ -231,6 +231,24 @@ it('publishes visible geometry even while the first native lens frame is outstan
   expect(vi.mocked(setOverlayBackdrop).mock.lastCall?.[0].lens).toBeUndefined()
 })
 
+it('keeps clear widgets in the optical scene and forwards independent lens dials', async () => {
+  function ClearWidget() {
+    const ref = useRef<HTMLDivElement>(null)
+    useNativeBackdrop(ref, true, '[data-blur]', 0, 'widget', previewOptics)
+    return <div ref={ref}><div data-blur className="island-card" />
+      <div data-blur style={{ '--glass-region-bend': 0, '--glass-region-dispersion': .35 } as CSSProperties}>
+        <button data-blur />
+      </div></div>
+  }
+  await act(async () => root.render(<ClearWidget />))
+  await act(async () => vi.advanceTimersByTimeAsync(48))
+  const frame = vi.mocked(setOverlayBackdrop).mock.lastCall?.[0]
+  expect(frame?.lens).toEqual({ region: 0, ...previewOptics })
+  expect(frame?.regions).toHaveLength(2)
+  expect(frame?.regions[1]).toMatchObject({ bend: 0, dispersion: .35 })
+  expect(frame?.regions[0].bend).toBeUndefined()
+})
+
 it('identifies the island body for system frost even if GPU optics are disabled', async () => {
   await act(async () => root.render(<IndependentFrost global={1} />))
   await act(async () => vi.advanceTimersByTimeAsync(20))

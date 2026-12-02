@@ -16,7 +16,8 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background-color: var(--island-optic-fill, var(--glass-island-fill));
+  background: var(--glass-sheen, none) var(--island-optic-fill, var(--glass-island-fill));
+  box-shadow: var(--island-plate-rim);
 }
 
 .island-glass-optic > svg {
@@ -30,7 +31,7 @@
 .island-glass-optic > .lg-glass {
   --lg-glass: transparent;
   --lg-blur: var(--glass-user-blur, var(--island-optic-blur, 4px));
-  --lg-filter: var(--island-optic-filter, saturate(1));
+  --lg-filter: var(--glass-region-refraction, var(--island-optic-filter, saturate(1))) saturate(var(--glass-saturation, 1));
   position: absolute;
   inset: calc(0px - var(--island-optic-overhang, 0px)) 0 0;
   box-sizing: border-box;

@@ -48,8 +48,8 @@ export function Onboarding({ config, onFinish, exePath, dictationShortcut, initi
     'data-reduced-transparency': reducedTransparency || undefined,
   }
   const glass = usesGlassMaterial(config)
-  const advancedGlass = getUiPrefs(config).advancedGlass
-  const advanced = useAdvancedGlass(glass ? advancedGlass : undefined, getGlassMaterial(config))
+  const { advancedGlass, desktopGlassMode, desktopLens } = getUiPrefs(config)
+  const advanced = useAdvancedGlass(glass ? advancedGlass : null, getGlassMaterial(config), false, desktopGlassMode === 'system' ? false : desktopLens)
   const islandStyle = { ...getInterfacePaletteStyle(config), ...glassMaterialStyle(getGlassMaterial(config)) }
   const autostart = config.behavior.launchAtStartup
   const titles = ru ? ['Музыка', 'Настройка островка', 'Диктовка', 'Запуск вместе с Windows'] : ['Music', 'Customize the island', 'Dictation', 'Launch with Windows']

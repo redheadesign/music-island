@@ -1,5 +1,5 @@
-//! Optional local material. WGC supplies the monitor texture. Only the body
-//! and its sampling margin are copied. The copy and shader both stay on GPU.
+//! A single WGC session feeds a bounded GPU crop and a transparent swapchain.
+//! Each visible silhouette uses its own viewport and optical parameters.
 use super::super::geometry::{lens_blur_sigma, BackdropRegion, DesktopLensSettings};
 use std::sync::{
     mpsc::{self, Sender},
@@ -61,6 +61,10 @@ const SAMPLE: DXGI_SAMPLE_DESC = DXGI_SAMPLE_DESC {
 };
 const SHADER: &[u8] = include_bytes!("lens.hlsl");
 
+#[cfg(test)]
+#[path = "lens_surface_tests.rs"]
+mod tests;
+
 struct CaptureExclusion(HWND, u32);
 impl CaptureExclusion {
     fn for_window(window: HWND) -> Result<Self> {
@@ -94,6 +98,20 @@ pub(crate) struct LensLayout {
 }
 
 impl LensLayout {
+    fn union(self, other: Self) -> Self {
+        let left = self.left.min(other.left);
+        let top = self.top.min(other.top);
+        let right = (self.left + self.width as i32).max(other.left + other.width as i32);
+        let bottom = (self.top + self.height as i32).max(other.top + other.height as i32);
+        Self {
+            left,
+            top,
+            width: (right - left) as u32,
+            height: (bottom - top) as u32,
+            ..self
+        }
+    }
+
     pub(crate) fn capture_band(width: f64, height: f64, scale: f64, frost: f64) -> Self {
         let viewport_width = (width * scale).round() as i32;
         // The body is centered at the top edge. Limit the speculative copy
@@ -128,13 +146,108 @@ impl LensLayout {
             width: physical.width.round() as u32,
             height: physical.height.round() as u32,
             radii: physical.radii.map(|value| value as f32),
-            bend: lens.bend * (24.0 * scale as f32).min(36.0),
-            dispersion: lens.dispersion * (6.0 * scale as f32).min(10.0),
+            bend: region.bend.unwrap_or(lens.bend) * (24.0 * scale as f32).min(36.0),
+            dispersion: region.dispersion.unwrap_or(lens.dispersion)
+                * (6.0 * scale as f32).min(10.0),
             frost: region.lens_blur_sigma(scale, global_frost),
             opacity: region.opacity as f32,
             snapshot: lens.snapshot,
             reduced_motion: lens.reduced_motion,
         }
+    }
+    fn shader_data(
+        self,
+        x: i32,
+        y: i32,
+        origin: POINT,
+        tex_width: u32,
+        tex_height: u32,
+        crop_top: i32,
+    ) -> [f32; 16] {
+        [
+            self.width as f32,
+            self.height as f32,
+            x as f32,
+            y as f32,
+            1. / tex_width as f32,
+            1. / tex_height as f32,
+            (origin.x + x) as f32,
+            (origin.y + y) as f32,
+            self.radii[0],
+            self.radii[1],
+            self.radii[2],
+            self.radii[3],
+            self.bend,
+            self.dispersion,
+            (crop_top + origin.y + y) as f32,
+            self.opacity,
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LensScene {
+    pub bounds: LensLayout,
+    pub surfaces: Vec<(usize, LensLayout)>,
+}
+
+impl LensScene {
+    pub(crate) fn from_regions(
+        regions: &[BackdropRegion],
+        scale: f64,
+        frost: f64,
+        settings: DesktopLensSettings,
+    ) -> Option<Self> {
+        let body = LensLayout::new(regions.get(settings.region)?, scale, frost, settings);
+        validate_size(body).ok()?;
+        let mut scene = Self {
+            bounds: body,
+            surfaces: Vec::with_capacity(regions.len()),
+        };
+        for (index, region) in regions.iter().enumerate() {
+            let part = LensLayout::new(region, scale, frost, settings);
+            if validate_size(part).is_err() {
+                continue;
+            }
+            let expanded = scene.bounds.union(part);
+            // Preserve the established capture budget even on very large or high-DPI
+            // desktops. Outlying surfaces retain their own OS backdrop.
+            if validate_size(expanded).is_ok() {
+                scene.bounds = expanded;
+                scene.surfaces.push((index, part));
+            }
+        }
+        Some(scene)
+    }
+
+    fn inside_snapshot(&self, client: POINT, crop: RECT, monitor: SizeInt32) -> Option<Self> {
+        let surfaces: Vec<_> = self
+            .surfaces
+            .iter()
+            .copied()
+            .filter(|(_, s)| {
+                let left = client.x + s.left;
+                let top = client.y + s.top;
+                let right = left + s.width as i32;
+                let bottom = top + s.height as i32;
+                // Linear sampling, chromatic fringe and the Gaussian filter need a
+                // margin. Monitor edges themselves legitimately clamp the sampler.
+                let margin = (s.dispersion + 3. * s.frost + 1.).ceil() as i32;
+                right > 0
+                    && bottom > 0
+                    && left < monitor.Width
+                    && top < monitor.Height
+                    && (left - margin).max(0) >= crop.left
+                    && (top - margin).max(0) >= crop.top
+                    && (right + margin).min(monitor.Width) <= crop.right
+                    && (bottom + margin).min(monitor.Height) <= crop.bottom
+            })
+            .collect();
+        let bounds = surfaces
+            .iter()
+            .map(|(_, part)| *part)
+            .reduce(LensLayout::union)?;
+        Some(Self { bounds, surfaces })
     }
 }
 
@@ -153,12 +266,32 @@ pub(super) struct LensDevice {
     ps: ID3D11PixelShader,
     sampler: ID3D11SamplerState,
     constants: ID3D11Buffer,
+    blend: ID3D11BlendState,
 }
 
 impl LensDevice {
     pub(super) fn new() -> Result<Self> {
-        let (device, context) = gpu_device()?;
+        let (device, context) = gpu_device(D3D_DRIVER_TYPE_HARDWARE)?;
+        Self::from_device(device, context)
+    }
+
+    fn from_device(device: ID3D11Device, context: ID3D11DeviceContext) -> Result<Self> {
         let (vs, ps, sampler, constants) = pipeline(&device)?;
+        let mut desc = D3D11_BLEND_DESC::default();
+        desc.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
+            BlendEnable: true.into(),
+            SrcBlend: D3D11_BLEND_ONE,
+            DestBlend: D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOp: D3D11_BLEND_OP_ADD,
+            SrcBlendAlpha: D3D11_BLEND_ONE,
+            DestBlendAlpha: D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOpAlpha: D3D11_BLEND_OP_ADD,
+            RenderTargetWriteMask: D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8,
+        };
+        let mut blend = None;
+        unsafe {
+            device.CreateBlendState(&desc, Some(&mut blend))?;
+        }
         Ok(Self {
             device,
             context,
@@ -166,7 +299,43 @@ impl LensDevice {
             ps,
             sampler,
             constants,
+            blend: blend.ok_or(E_FAIL)?,
         })
+    }
+    fn draw_surface(
+        &self,
+        target: &ID3D11RenderTargetView,
+        view: &ID3D11ShaderResourceView,
+        data: &[f32; 16],
+    ) {
+        unsafe {
+            self.context
+                .OMSetRenderTargets(Some(&[Some(target.clone())]), None);
+            self.context.OMSetBlendState(&self.blend, None, u32::MAX);
+            self.context.RSSetViewports(Some(&[D3D11_VIEWPORT {
+                TopLeftX: data[2],
+                TopLeftY: data[3],
+                Width: data[0],
+                Height: data[1],
+                MaxDepth: 1.,
+                ..Default::default()
+            }]));
+            self.context
+                .UpdateSubresource(&self.constants, 0, None, data.as_ptr().cast(), 0, 0);
+            self.context
+                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            self.context.VSSetShader(&self.vs, None);
+            self.context.PSSetShader(&self.ps, None);
+            self.context
+                .PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
+            self.context
+                .PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            self.context
+                .PSSetShaderResources(0, Some(&[Some(view.clone())]));
+            self.context.Draw(3, 0);
+            self.context.PSSetShaderResources(0, Some(&[None]));
+            self.context.OMSetRenderTargets(None, None);
+        }
     }
 }
 
@@ -191,7 +360,9 @@ struct LensRenderer {
     swapchain: IDXGISwapChain1,
     target: Option<ID3D11RenderTargetView>,
     layout: LensLayout,
+    surfaces: Vec<(usize, LensLayout)>,
     preparing: bool,
+    frozen: bool,
     source: Option<InputTexture>,
     gaussian: Option<Gaussian>,
     last_frame_time: Option<i64>,
@@ -367,7 +538,9 @@ impl DesktopLens {
             swapchain,
             target: None,
             layout: band,
+            surfaces: Vec::new(),
             preparing: true,
+            frozen: false,
             source: None,
             gaussian: None,
             last_frame_time: None,
@@ -418,25 +591,40 @@ impl DesktopLens {
         Ok(lens)
     }
 
-    pub(super) fn configure(&mut self, layout: LensLayout) -> Result<bool> {
+    pub(super) fn configure(&mut self, scene: &LensScene) -> Result<Option<Vec<usize>>> {
         // A WGC callback might be filtering the current frame. Leave the
         // latest geometry pending instead of blocking the window thread.
         let mut renderer = match self.renderer.try_lock() {
             Ok(renderer) => renderer,
-            Err(TryLockError::WouldBlock) => return Ok(false),
+            Err(TryLockError::WouldBlock) => return Ok(None),
             Err(TryLockError::Poisoned(_)) => return Err(E_FAIL.into()),
         };
         if let Some(error) = renderer.failure.take() {
             return Err(error);
         }
         if (renderer.preparing && renderer.source.is_none())
-            || (self.capture.is_none() && !layout.snapshot)
+            || (self.capture.is_none() && !scene.bounds.snapshot)
         {
-            return Ok(false);
+            return Ok(None);
         }
-        if renderer.preparing || layout != renderer.layout {
-            validate_size(layout)?;
-            renderer.configure(layout)?;
+        let subset;
+        let scene = if renderer.frozen {
+            let crop = renderer.source.as_ref().ok_or(E_FAIL)?.crop;
+            let client = renderer.client_origin()?;
+            subset = scene.inside_snapshot(client, crop, renderer.source_size);
+            if let Some(subset) = subset.as_ref() {
+                subset
+            } else {
+                drop(renderer);
+                self.hide()?;
+                return Ok(Some(Vec::new()));
+            }
+        } else {
+            scene
+        };
+        let layout = scene.bounds;
+        if renderer.preparing || layout != renderer.layout || renderer.surfaces != scene.surfaces {
+            renderer.configure(scene)?;
             fit_visual(&self.visual, layout)?;
         } else if !renderer.submitted {
             // Retry a busy swap chain even if the desktop is static and the
@@ -444,8 +632,12 @@ impl DesktopLens {
             renderer.present_cached()?;
         }
         let submitted = renderer.submitted;
+        if submitted && layout.snapshot {
+            renderer.frozen = true;
+        }
         drop(renderer);
-        self.show_frame(submitted, layout.snapshot)
+        self.show_frame(submitted, layout.snapshot)?;
+        Ok(submitted.then(|| scene.surfaces.iter().map(|(i, _)| *i).collect()))
     }
 
     pub(super) fn draw(&mut self, retry: bool) -> Result<()> {
@@ -453,7 +645,9 @@ impl DesktopLens {
             Ok(renderer) => renderer,
             Err(TryLockError::WouldBlock) => {
                 if retry {
-                    unsafe { PostMessageW(Some(self.hwnd), LENS_RETRY, WPARAM(0), LPARAM(0))?; }
+                    unsafe {
+                        PostMessageW(Some(self.hwnd), LENS_RETRY, WPARAM(0), LPARAM(0))?;
+                    }
                 }
                 return Ok(());
             }
@@ -468,7 +662,7 @@ impl DesktopLens {
         Ok(())
     }
 
-    fn show_frame(&mut self, submitted: bool, snapshot: bool) -> Result<bool> {
+    fn show_frame(&mut self, submitted: bool, snapshot: bool) -> Result<()> {
         if submitted && !self.visible {
             self.visual.SetIsVisible(true)?;
             self.visible = true;
@@ -476,13 +670,23 @@ impl DesktopLens {
         if submitted && snapshot {
             self.capture = None;
         }
-        // A geometry update can briefly await another crop or Present.
-        // Retain the already selected backend unless it reports an error.
-        Ok(self.visible)
+        if !submitted && self.visible {
+            self.visual.SetIsVisible(false)?;
+            self.visible = false;
+        }
+        Ok(())
     }
 
     pub(super) fn set_mix(&self, mix: f32) -> Result<()> {
         self.visual.SetOpacity(mix)
+    }
+
+    pub(super) fn hide(&mut self) -> Result<()> {
+        if self.visible {
+            self.visual.SetIsVisible(false)?;
+            self.visible = false;
+        }
+        Ok(())
     }
 }
 
@@ -495,7 +699,8 @@ impl LensRenderer {
         HMONITOR(self.monitor_id as _)
     }
 
-    fn configure(&mut self, layout: LensLayout) -> Result<()> {
+    fn configure(&mut self, scene: &LensScene) -> Result<()> {
+        let layout = scene.bounds;
         let previous = self.layout;
         let moved = (layout.left, layout.top) != (previous.left, previous.top);
         let resized =
@@ -515,13 +720,27 @@ impl LensRenderer {
             self.target = Some(render_target(&self.gpu.device, &self.swapchain)?);
         }
         self.layout = layout;
+        let shapes_changed = self.surfaces != scene.surfaces;
+        self.surfaces.clone_from(&scene.surfaces);
         self.preparing = false;
         self.redraw = true;
         self.present_attempts = 0;
-        if moved || resized {
+        if moved || resized || shapes_changed {
             self.submitted = false;
         }
         self.present_cached()
+    }
+
+    fn source_covers_layout(&self) -> Result<bool> {
+        let Some(input) = &self.source else {
+            return Ok(false);
+        };
+        let body = self.body_rect()?;
+        let crop = input.crop;
+        Ok(body.left.max(0) >= crop.left
+            && body.top.max(0) >= crop.top
+            && body.right.min(self.source_size.Width) <= crop.right
+            && body.bottom.min(self.source_size.Height) <= crop.bottom)
     }
 
     fn present_cached(&mut self) -> Result<()> {
@@ -531,11 +750,7 @@ impl LensRenderer {
         if let Some(input) = &self.source {
             let body = self.body_rect()?;
             let crop = input.crop;
-            if body.left.max(0) >= crop.left
-                && body.top.max(0) >= crop.top
-                && body.right.min(self.source_size.Width) <= crop.right
-                && body.bottom.min(self.source_size.Height) <= crop.bottom
-            {
+            if self.source_covers_layout()? {
                 self.submit_frame(
                     POINT {
                         x: body.left - crop.left,
@@ -550,6 +765,9 @@ impl LensRenderer {
     }
 
     fn process(&mut self, pool: &Direct3D11CaptureFramePool, dirty_tracking: bool) -> Result<()> {
+        if self.frozen {
+            return Ok(());
+        }
         let Ok(mut frame) = pool.TryGetNextFrame() else {
             return Ok(());
         };
@@ -635,7 +853,7 @@ impl LensRenderer {
         let _ = frame.Close();
         if self.preparing {
             if needs_texture {
-                self.filtered_source()?;
+                self.filtered_source(self.layout.frost)?;
             }
             self.redraw = false;
             return Ok(());
@@ -668,7 +886,7 @@ impl LensRenderer {
         Ok(())
     }
 
-    fn body_rect(&self) -> Result<RECT> {
+    fn client_origin(&self) -> Result<POINT> {
         let mut client = POINT::default();
         let mut monitor = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
@@ -678,8 +896,16 @@ impl LensRenderer {
             ClientToScreen(self.hwnd(), &mut client).ok()?;
             GetMonitorInfoW(self.monitor(), &mut monitor).ok()?;
         }
-        let left = client.x + self.layout.left - monitor.rcMonitor.left;
-        let top = client.y + self.layout.top - monitor.rcMonitor.top;
+        Ok(POINT {
+            x: client.x - monitor.rcMonitor.left,
+            y: client.y - monitor.rcMonitor.top,
+        })
+    }
+
+    fn body_rect(&self) -> Result<RECT> {
+        let client = self.client_origin()?;
+        let left = client.x + self.layout.left;
+        let top = client.y + self.layout.top;
         Ok(RECT {
             left,
             top,
@@ -744,80 +970,33 @@ impl LensRenderer {
         }
     }
 
-    fn filtered_source(&mut self) -> Result<ID3D11ShaderResourceView> {
+    fn filtered_source(&mut self, frost: f32) -> Result<ID3D11ShaderResourceView> {
         let input = self.source.as_ref().ok_or(E_FAIL)?;
-        if self.layout.frost == 0.0 {
+        if frost == 0.0 {
             return Ok(input.view.clone());
         }
         let blur = match &mut self.gaussian {
             Some(blur) => blur,
             None => self.gaussian.insert(Gaussian::new(&self.gpu.device)?),
         };
-        blur.prepare(
-            &self.gpu.device,
-            &input.texture,
-            input.revision,
-            self.layout.frost,
-        )
+        blur.prepare(&self.gpu.device, &input.texture, input.revision, frost)
     }
 
     fn render(&mut self, origin: POINT, tex_width: u32, tex_height: u32) -> Result<bool> {
-        let layout = self.layout;
         let crop_top = self.source.as_ref().ok_or(E_FAIL)?.crop.top;
-        let view = self.filtered_source()?;
-        let data = [
-            layout.width as f32,
-            layout.height as f32,
-            0.,
-            0.,
-            1. / tex_width as f32,
-            1. / tex_height as f32,
-            origin.x as f32,
-            origin.y as f32,
-            layout.radii[0],
-            layout.radii[1],
-            layout.radii[2],
-            layout.radii[3],
-            layout.bend,
-            layout.dispersion,
-            (crop_top + origin.y) as f32,
-            layout.opacity,
-        ];
+        let target = self.target.clone().ok_or(E_FAIL)?;
         unsafe {
-            self.gpu
-                .context
-                .OMSetRenderTargets(Some(&[self.target.clone()]), None);
-            self.gpu.context.RSSetViewports(Some(&[D3D11_VIEWPORT {
-                Width: layout.width as f32,
-                Height: layout.height as f32,
-                MaxDepth: 1.,
-                ..Default::default()
-            }]));
-            self.gpu.context.UpdateSubresource(
-                &self.gpu.constants,
-                0,
-                None,
-                data.as_ptr().cast(),
-                0,
-                0,
-            );
-            self.gpu
-                .context
-                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            self.gpu.context.VSSetShader(&self.gpu.vs, None);
-            self.gpu.context.PSSetShader(&self.gpu.ps, None);
-            self.gpu
-                .context
-                .PSSetConstantBuffers(0, Some(&[Some(self.gpu.constants.clone())]));
-            self.gpu
-                .context
-                .PSSetSamplers(0, Some(&[Some(self.gpu.sampler.clone())]));
-            self.gpu
-                .context
-                .PSSetShaderResources(0, Some(&[Some(view)]));
-            self.gpu.context.Draw(3, 0);
-            self.gpu.context.PSSetShaderResources(0, Some(&[None]));
-            self.gpu.context.OMSetRenderTargets(None, None);
+            self.gpu.context.ClearRenderTargetView(&target, &[0.; 4]);
+        }
+        for i in 0..self.surfaces.len() {
+            let layout = self.surfaces[i].1;
+            let x = layout.left - self.layout.left;
+            let y = layout.top - self.layout.top;
+            let view = self.filtered_source(layout.frost)?;
+            let data = layout.shader_data(x, y, origin, tex_width, tex_height, crop_top);
+            self.gpu.draw_surface(&target, &view, &data);
+        }
+        unsafe {
             let presented = self.swapchain.Present(0, DXGI_PRESENT_DO_NOT_WAIT);
             if presented == DXGI_ERROR_WAS_STILL_DRAWING {
                 return Ok(false);
@@ -861,12 +1040,14 @@ fn fit_visual(visual: &SpriteVisual, layout: LensLayout) -> Result<()> {
     })
 }
 
-fn gpu_device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
+fn gpu_device(
+    driver: windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE,
+) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
     let (mut device, mut context) = (None, None);
     unsafe {
         D3D11CreateDevice(
             None,
-            D3D_DRIVER_TYPE_HARDWARE,
+            driver,
             Default::default(),
             D3D11_CREATE_DEVICE_BGRA_SUPPORT,
             None,

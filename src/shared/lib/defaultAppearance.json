@@ -38,21 +38,21 @@
     "showLatestDictationMessage": true,
     "glassMaterial": {
       "transparency": 100,
-      "frost": 20,
+      "frost": 44,
       "parallax": 100,
-      "highlight": 42,
+      "highlight": 50,
       "edge": 50
     },
     "advancedGlass": {
       "body": {
-        "frost": 6.4
+        "frost": 14.1
       },
       "transport": {
         "bend": 0,
         "dispersion": 0,
         "frost": 5.7,
         "transparency": 82,
-        "background": "#495259"
+        "background": "#161616"
       },
       "progressTrack": {
         "bend": 0.16,

@@ -11,17 +11,20 @@
 .preview-warp-material { opacity: 1; }
 
 [data-interface-theme='glass'] .island-surface {
-  background: var(--island-plate-fill);
-  box-shadow: var(--glass-depth);
+  background: var(--glass-sheen) var(--island-plate-fill);
+  box-shadow: var(--island-plate-rim), var(--island-plate-shadow);
 }
 
 /* Independent desktop silhouettes get one frost plane. */
 [data-interface-theme='glass'] .island-surface:not(.island-card) {
-  backdrop-filter: var(--island-detached-filter, var(--glass-filter));
+  backdrop-filter: var(--island-detached-filter, blur(var(--glass-user-blur, 14px)) saturate(1.15) var(--glass-region-refraction, saturate(1)));
   --fg-secondary: var(--glass-reading-secondary);
 }
 .island-root[data-interface-theme='glass'][data-native-backdrop] {
   --island-detached-filter: none;
+}
+[data-interface-theme='glass'] .island-surface .island-surface {
+  backdrop-filter: none;
 }
 [data-interface-theme='glass'] .island-surface[data-island-surface] {
   color: var(--island-widget-ink);
@@ -53,6 +56,22 @@
   --island-optic-fill: var(--island-plate-fill);
   background: transparent;
   backdrop-filter: none;
+  box-shadow: var(--island-plate-shadow);
+}
+
+/* Preserve the plate around small type on white documents. Paint the stroke
+   behind the glyph so the face and its counters retain their intended weight. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+  [data-interface-theme='glass']:not([data-reduced-transparency='true'], [data-native-backdrop='unavailable'])
+    :is(.island-surface:not(.island-card), .dictation-overlay__text, .dictation-cloud__duration) {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 1px rgb(var(--island-reading-outline) / .58);
+    text-shadow: 0 1px 1.5px rgb(var(--island-reading-outline) / .48);
+  }
+  [data-interface-theme='glass'] .island-surface button {
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
 }
 
 /* The desktop supplies the plate's color. Reserve intentional tint for playback

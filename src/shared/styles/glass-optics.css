@@ -10,6 +10,17 @@
   initial-value: 0;
 }
 
+/* An unset value lets the native region inherit the desktop lens preference;
+   zero is a valid explicit choice for a single surface. */
+@property --glass-region-bend {
+  syntax: '*';
+  inherits: false;
+}
+@property --glass-region-dispersion {
+  syntax: '*';
+  inherits: false;
+}
+
 [data-interface-theme='glass'] :where(.ui-button, [data-island-control]:not([data-island-control="glyph"], [data-island-control="plain"])) {
   position: relative;
 }

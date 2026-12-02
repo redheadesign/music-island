@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react'
-import { GLASS_SURFACE_IDS, getSurfaceDefaults, normalizeAdvancedGlass, usesIslandPlate, type AdvancedGlassOverrides, type GlassSurfaceId, type GlassSurfaceSettings } from '../lib/advancedGlass'
+import { relativeLuminance } from '../lib/accentTheme'
+import { GLASS_SURFACE_IDS, getSurfaceDefaults, normalizeAdvancedGlass, normalizeDesktopLens, usesIslandPlate, type AdvancedGlassOverrides, type DesktopLens, type GlassSurfaceId, type GlassSurfaceSettings } from '../lib/advancedGlass'
 import type { GlassMaterial } from '../lib/glassMaterialTokens'
 import field from './glisse-bezel.png?inline'
 
@@ -26,24 +27,23 @@ type Fields = Partial<GlassSurfaceSettings>
 function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fields) {
   const declarations: string[] = []
   if (changed.text) {
-    for (const token of ['color', '--fg-primary', '--fg-secondary', '--fg-muted', '--island-glass-ink', '--glass-reading-secondary', '--dictation-reading-ink']) {
+    for (const token of ['color', '--fg-primary', '--fg-secondary', '--fg-muted', '--island-glass-ink', '--glass-reading-secondary', '--island-widget-ink', '--island-widget-secondary', '--dictation-reading-ink']) {
       declarations.push(token + ':' + values.text)
     }
+    declarations.push('--island-reading-outline:' + (relativeLuminance(values.text) > .179 ? '0 0 0' : '255 255 255'))
   }
   if (changed.background || changed.transparency !== undefined) {
-    const t = values.transparency / 100
-    const transmission = Math.min(t, .55) * .91 + Math.max(t - .55, 0) * .55
-    const reading = transmission * (1 - .62 * transmission)
-    const top = 1 - Math.max(.14, 1 - .40 / Math.max(.01, transmission))
-    const detached = group === 'dictationActions'
-    const alpha = changed.transparency !== undefined ? 1 - t : 1 - (detached ? reading : top)
-    const fill = usesIslandPlate(group) && changed.transparency === undefined
-      ? `color-mix(in srgb, ${values.background}, transparent calc(var(--island-plate-transmission) * 100%))`
-      : `color-mix(in srgb, ${values.background} ${(alpha * 100).toFixed(3)}%, transparent)`
-    if (group === 'buttons' || group === 'transport' || group === 'progressTrack') declarations.push(`--island-lens-fill:${fill}`)
+    const pigment = group === 'buttons' && !changed.background ? 'var(--island-button-pigment)' : values.background
+    let weight = (100 - values.transparency) + '%'
+    if (changed.transparency === undefined) {
+      if (usesIslandPlate(group)) weight = 'calc(100% - var(--island-plate-transmission) * 100%)'
+      if (group === 'buttons') weight = 'var(--island-button-pigment-weight)'
+    }
+    const fill = `color-mix(in srgb, ${pigment} ${weight}, transparent)`
+    if (group === 'transport') declarations.push(`--island-transport-fill:${fill}`)
+    else if (group === 'buttons' || group === 'progressTrack') declarations.push(`--island-lens-fill:${fill}`)
     else if (group === 'body') declarations.push(`--island-plate-fill:${fill}`)
     else declarations.push(`background-color:${fill}`)
-    if (readingSurface.has(group)) declarations.push('background-image:none')
     if (group === 'dictation' || group === 'dictationActions') {
       declarations.push('background-color:transparent', `--island-optic-fill:${fill}`, `--advanced-recorder-fill:${fill}`)
     }
@@ -58,7 +58,8 @@ function paint(group: GlassSurfaceId, values: GlassSurfaceSettings, changed: Fie
     const strength = changed.rim === undefined ? .13 : values.rim
     const shine = values.highlight / 100
     const line = `inset 0 0 0 ${width}px rgb(255 255 255 / ${strength}), inset 0 ${width}px rgb(255 255 255 / ${strength * shine})`
-    declarations.push(`--glass-control-rim:${line}`, `--island-lens-rim:${line}`, 'box-shadow:var(--glass-control-rim)')
+    if (group === 'transport') declarations.push(`--island-transport-rim:${line}`)
+    else declarations.push(`--glass-control-rim:${line}`, `--island-lens-rim:${line}`, 'box-shadow:var(--glass-control-rim)')
   }
   if (group === 'progressTrack') {
     if (changed.textSize !== undefined) declarations.push('--advanced-track-type:' + values.textSize + 'px')
@@ -94,18 +95,28 @@ function renderRefraction({ id, bend, dispersion }: { id: string; bend: number; 
 
 // The editor, onboarding and native recorder can coexist in one document.
 // Scope the stylesheet and SVG fragment IDs to their owning instance.
-export function useAdvancedGlass(raw: AdvancedGlassOverrides | undefined, base: GlassMaterial, recorder = false) {
+export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined, base: GlassMaterial, recorder = false, lens?: Partial<DesktopLens> | false) {
   const scopeId = useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const { transparency, frost, parallax, highlight, edge } = base
+  const { bend, dispersion } = lens === false ? { bend: 0, dispersion: 0 } : normalizeDesktopLens(lens)
   return useMemo(() => {
     const settings = normalizeAdvancedGlass(raw)
     const groups = GLASS_SURFACE_IDS.filter(id => settings[id] && isRecorder(id) === recorder)
     const bodyFrost = settings.body?.frost
     const nativeBodyFrost = bodyFrost === undefined ? frost / 100 : bodyFrost / 32
-    if (!groups.length) return { attributes: {}, layers: null, regionFrostKey: '', nativeBodyFrost }
-    const root = `[data-advanced-glass-key][data-glass-scope="${scopeId}"]:not([data-reduced-transparency="true"],[data-native-backdrop="unavailable"])`
+    if (raw === null) return { attributes: {}, layers: null, regionFrostKey: '', nativeBodyFrost }
+    const root = `[data-interface-theme="glass"][data-advanced-glass-key][data-glass-scope="${scopeId}"]:not([data-reduced-transparency="true"],[data-native-backdrop="unavailable"])`
     const filters = new Map<string, { id: string; bend: number; dispersion: number }>()
     const rules: string[] = []
+    // Share a single normal field across the outer plate and its widgets.
+    // Chromium samples each silhouette separately; DWM owns the native ones.
+    function refractionFor(bend: number, dispersion: number) {
+      if (!bend && !dispersion) return 'saturate(1)'
+      const key = bend + '/' + dispersion
+      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion })
+      return 'url("#' + filters.get(key)!.id + '")'
+    }
+    rules.push(root + ':not([data-native-backdrop]){--glass-region-refraction:' + refractionFor(bend, dispersion) + '}')
     const material = { transparency, frost, parallax, highlight, edge }
     for (const group of groups) {
       const changed = settings[group]!
@@ -116,14 +127,14 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | undefined, base: 
         rules.push(root + '{--advanced-track-height:' + values.height + 'px}')
       }
       const customOptic = changed.bend !== undefined || changed.dispersion !== undefined
+      if (changed.bend !== undefined) declarations.push('--glass-region-bend:' + values.bend)
+      if (changed.dispersion !== undefined) declarations.push('--glass-region-dispersion:' + values.dispersion)
       if (customOptic || changed.frost !== undefined) {
         const parts: string[] = []
         let refraction = ''
         if (values.frost > 0) parts.push(`blur(${values.frost}px)`)
         if (customOptic && (values.bend || values.dispersion)) {
-          const key = values.bend + '/' + values.dispersion
-          if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend: values.bend, dispersion: values.dispersion })
-          refraction = 'url("#' + filters.get(key)!.id + '")'
+          refraction = refractionFor(values.bend, values.dispersion)
           parts.push(refraction)
         }
         if (changed.frost !== undefined) {
@@ -141,10 +152,14 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | undefined, base: 
           if (customOptic) rules.push(browser + ' > .island-glass-optic[data-active] > .lg-glass{backdrop-filter:' + filter + '}')
           if (group === 'dictationActions') rules.push(browser + ':not(:has(> .island-glass-optic)){backdrop-filter:' + filter + '}')
         } else if (readingSurface.has(group)) {
-          rules.push(browser + ',' + selector + ':is(.island-card *){backdrop-filter:' + filter + '}')
+          // Outside widgets inherit the desktop field even when only their
+          // frost is edited. Inside the card, the banner shares its parent lens.
+          if (customOptic) declarations.push('--glass-region-refraction:' + (refraction || 'saturate(1)'))
+          if (group === 'notices') rules.push(selector + '.direct-reload-banner{backdrop-filter:' + filter + '}')
         } else if (group === 'buttons' || group === 'transport' || group === 'progressTrack') {
           declarations.push('--island-control-filter:' + filter)
           if (group === 'buttons') {
+            if (!customOptic) rules.push(browser + '[data-island-control="floating"]:not(.island-surface *){--island-control-filter:blur(var(--glass-user-blur)) saturate(1.15) var(--glass-region-refraction)}')
             const detached = selector.replaceAll(root, root + '[data-native-backdrop]')
             rules.push(detached + ':not(.island-card *){--island-control-filter:none}')
           }
@@ -173,8 +188,9 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | undefined, base: 
     }
     const key = JSON.stringify(groups.map(id => [id, settings[id]]))
     const regionFrostKey = groups
-      .filter(id => settings[id]?.frost !== undefined && (['body','buttons'].includes(id) || readingSurface.has(id) || isRecorder(id)))
-      .map(id => id + ':' + settings[id]!.frost).join(',')
+      .filter(id => (['body','buttons'].includes(id) || readingSurface.has(id) || isRecorder(id))
+        && (settings[id]!.frost !== undefined || settings[id]!.bend !== undefined || settings[id]!.dispersion !== undefined))
+      .map(id => [id, settings[id]!.frost, settings[id]!.bend, settings[id]!.dispersion].join(':')).join(',')
     return {
       attributes: { 'data-advanced-glass-key': key, 'data-glass-scope': scopeId },
       regionFrostKey,
@@ -186,5 +202,5 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | undefined, base: 
         </svg>}
       </>,
     }
-  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge])
+  }, [scopeId, raw, recorder, transparency, frost, parallax, highlight, edge, bend, dispersion])
 }

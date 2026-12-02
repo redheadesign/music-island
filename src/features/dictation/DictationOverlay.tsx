@@ -75,7 +75,7 @@ export function DictationOverlayView({ status, visible, levels, text, locale = '
   const interfaceTheme = appearance.materialTheme ?? islandTheme
   const glassMaterial = dictationGlassMaterial(appearance, islandGlass)
   const material = getInterfaceThemeDefinition(interfaceTheme).material
-  const advanced = useAdvancedGlass(material === 'glass' ? advancedGlass : undefined, glassMaterial, true)
+  const advanced = useAdvancedGlass(material === 'glass' ? advancedGlass : null, glassMaterial, true)
   const nativeBackdrop = useNativeBackdrop(desktop ? root : previewRoot, material === 'glass' && artworkActive, '[data-native-backdrop-surface]', glassMaterial.frost / 100, advanced.regionFrostKey)
   const opticsActive = artworkActive && nativeBackdrop !== 'unavailable'
   const materialAttributes = {
