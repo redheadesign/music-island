@@ -73,10 +73,53 @@ fn opening_reuses_the_output_and_samples_the_same_desktop_pixel_as_widgets_mount
         let tight = render_coordinates_at(&gpu, scene.clone(), origin)?;
         let x = (scene.bounds.left - placement.left + 30) as usize;
         let y = (scene.bounds.top - placement.top + 15) as usize;
-        let source_size = (scene.bounds.width + 40, scene.bounds.height + 24);
-        let reserved = render_coordinates_in(&gpu, scene.clone(), origin, placement, source_size)?;
+        let crop = RECT { right: scene.bounds.width as i32 + 40, bottom: scene.bounds.height as i32 + 24, ..Default::default() };
+        let reserved = render_coordinates_in(&gpu, scene.clone(), origin, placement, crop)?;
         assert_eq!(reserved[y * placement.width as usize + x], tight[15 * scene.bounds.width as usize + 30]);
         output = Some(placement);
+    }
+    Ok(())
+}
+
+#[test]
+fn live_and_cached_reveal_frames_show_the_same_desktop_pixels() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let mut plates = surfaces();
+    plates[0].left = 90.;
+    plates[0].top = 14.;
+    plates[1].left = 56.;
+    plates[1].top = 60.;
+    let client = POINT { x: 14, y: 3 };
+    let monitor = SizeInt32 { Width: 350, Height: 188 };
+    for scale in [1., 1.5] {
+        let band = LensLayout::capture_band(238., 170., scale, 0.);
+        for count in [1, 2] {
+            let scene = LensScene::from_regions(
+                &plates[..count], scale, 0., DesktopLensSettings { bend: 0., ..settings() },
+            ).unwrap();
+            let mut reference = None;
+            // The UI can redraw the cache between any two WGC callbacks,
+            // both before and after the wide reveal crop expires.
+            for warm in [Some(band), None] {
+                let (crop, live) = scene.bounds.capture_geometry(warm, client, monitor)?;
+                let cached = scene.bounds.origin_in_crop(client, crop);
+                for origin in [cached, live] {
+                    let pixels = render_coordinates_in(&gpu, scene.clone(), origin, band, crop)?;
+                    for (_, plate) in &scene.surfaces {
+                        let x = plate.left + plate.width as i32 / 2;
+                        let y = plate.top + plate.height as i32 / 2;
+                        let index = ((y - band.top) * band.width as i32 + x - band.left) as usize;
+                        assert_eq!(pixels[index], [((client.x + x) * 2) as u8, (client.y + y) as u8, 17, 255]);
+                    }
+                    if let Some(first) = &reference {
+                        assert!(first == &pixels, "desktop shifted at scale {scale} with {count} surfaces");
+                    } else {
+                        reference = Some(pixels);
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -460,7 +503,8 @@ fn render_coordinates_at(
     origin: POINT,
 ) -> Result<Vec<[u8; 4]>> {
     let bounds = scene.bounds;
-    render_coordinates_in(gpu, scene, origin, bounds, (bounds.width + 40, bounds.height + 24))
+    let crop = RECT { right: bounds.width as i32 + 40, bottom: bounds.height as i32 + 24, ..Default::default() };
+    render_coordinates_in(gpu, scene, origin, bounds, crop)
 }
 
 fn render_coordinates_in(
@@ -468,8 +512,10 @@ fn render_coordinates_in(
     scene: LensScene,
     origin: POINT,
     placement: LensLayout,
-    (source_width, source_height): (u32, u32),
+    crop: RECT,
 ) -> Result<Vec<[u8; 4]>> {
+    let source_width = (crop.right - crop.left) as u32;
+    let source_height = (crop.bottom - crop.top) as u32;
     let width = placement.width;
     let height = placement.height;
     let origin = scene.bounds.origin_in(placement, origin);
@@ -498,8 +544,8 @@ fn render_coordinates_in(
         }
         result.ok_or(E_FAIL.into())
     };
-    let pixels: Vec<u8> = (0..source_height)
-        .flat_map(|y| (0..source_width).flat_map(move |x| [(x * 2) as u8, y as u8, 17, 255]))
+    let pixels: Vec<u8> = (crop.top..crop.bottom)
+        .flat_map(|y| (crop.left..crop.right).flat_map(move |x| [(x * 2) as u8, y as u8, 17, 255]))
         .collect();
     let initial = D3D11_SUBRESOURCE_DATA {
         pSysMem: pixels.as_ptr().cast(),
@@ -545,7 +591,7 @@ fn render_coordinates_in(
     for (_, plate) in scene.surfaces {
         let x = plate.left - placement.left;
         let y = plate.top - placement.top;
-        let constants = plate.shader_data(x, y, origin, source_width, source_height, 0);
+        let constants = plate.shader_data(x, y, origin, source_width, source_height, crop.top);
         gpu.draw_surface(&target, &view, &constants);
     }
     unsafe {

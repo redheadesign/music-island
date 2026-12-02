@@ -110,6 +110,42 @@ pub(crate) struct LensLayout {
 }
 
 impl LensLayout {
+    fn monitor_rect(self, client: POINT) -> RECT {
+        let left = client.x + self.left;
+        let top = client.y + self.top;
+        RECT { left, top, right: left + self.width as i32, bottom: top + self.height as i32 }
+    }
+
+    fn origin_in_crop(self, client: POINT, crop: RECT) -> POINT {
+        POINT { x: client.x + self.left - crop.left, y: client.y + self.top - crop.top }
+    }
+
+    fn capture_geometry(
+        self,
+        warm_band: Option<Self>,
+        client: POINT,
+        monitor: SizeInt32,
+    ) -> Result<(RECT, POINT)> {
+        let requested = warm_band
+            .map(|band| self.union(band))
+            .filter(|layout| validate_size(*layout).is_ok())
+            .unwrap_or(self)
+            .monitor_rect(client);
+        let pad = 64;
+        let crop = RECT {
+            left: (requested.left - pad).max(0),
+            top: (requested.top - pad).max(0),
+            right: (requested.right + pad).min(monitor.Width),
+            bottom: (requested.bottom + pad).min(monitor.Height),
+        };
+        if crop.left >= crop.right || crop.top >= crop.bottom {
+            return Err(E_FAIL.into());
+        }
+        // The warm band widens the copy. The shader still samples at the
+        // visible scene's position, just as it does when reusing this crop.
+        Ok((crop, self.origin_in_crop(client, crop)))
+    }
+
     fn contains(self, other: Self) -> bool {
         self.left <= other.left
             && self.top <= other.top
@@ -863,13 +899,14 @@ impl LensRenderer {
         let Some(input) = &self.source else {
             return Ok(None);
         };
-        let body = self.body_rect(layout)?;
+        let client = self.client_origin()?;
+        let body = layout.monitor_rect(client);
         let crop = input.crop;
         Ok((body.left.max(0) >= crop.left
             && body.top.max(0) >= crop.top
             && body.right.min(self.source_size.Width) <= crop.right
             && body.bottom.min(self.source_size.Height) <= crop.bottom)
-            .then_some(POINT { x: body.left - crop.left, y: body.top - crop.top }))
+            .then(|| layout.origin_in_crop(client, crop)))
     }
 
     fn present_cached(&mut self) -> Result<()> {
@@ -1018,49 +1055,11 @@ impl LensRenderer {
         })
     }
 
-    fn body_rect(&self, layout: LensLayout) -> Result<RECT> {
-        let client = self.client_origin()?;
-        let left = client.x + layout.left;
-        let top = client.y + layout.top;
-        Ok(RECT {
-            left,
-            top,
-            right: left + layout.width as i32,
-            bottom: top + layout.height as i32,
-        })
-    }
-
     fn crop_rect(&self) -> Result<(RECT, POINT)> {
-        // Keep the warm pixels while widgets mount. The steady-state copy
-        // returns to the visible surface bounds and their existing padding.
-        let requested = self.reveal_crop
+        let warm_band = self.reveal_crop
             .filter(|(_, start)| start.elapsed() < REVEAL_CROP_HOLD)
-            .map(|(band, _)| self.layout.union(band))
-            .filter(|layout| validate_size(*layout).is_ok())
-            .unwrap_or(self.layout);
-        let RECT {
-            left,
-            top,
-            right,
-            bottom,
-        } = self.body_rect(requested)?;
-        let pad = 64;
-        let crop = RECT {
-            left: (left - pad).max(0),
-            top: (top - pad).max(0),
-            right: (right + pad).min(self.source_size.Width),
-            bottom: (bottom + pad).min(self.source_size.Height),
-        };
-        if crop.left >= crop.right || crop.top >= crop.bottom {
-            return Err(E_FAIL.into());
-        }
-        Ok((
-            crop,
-            POINT {
-                x: left - crop.left,
-                y: top - crop.top,
-            },
-        ))
+            .map(|(band, _)| band);
+        self.layout.capture_geometry(warm_band, self.client_origin()?, self.source_size)
     }
 
     fn allocate_crop(&self, crop: RECT, width: u32, height: u32) -> Result<InputTexture> {
