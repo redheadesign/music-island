@@ -93,6 +93,7 @@ pub(crate) struct LensLayout {
     pub radii: [f32; 4],
     pub bend: f32,
     center_strength: f32,
+    side_strength: f32,
     pub dispersion: f32,
     pub frost: f32,
     pub opacity: f32,
@@ -129,6 +130,7 @@ impl LensLayout {
             radii: [0.0; 4],
             bend: 0.0,
             center_strength: 0.0,
+            side_strength: 0.0,
             dispersion: 0.0,
             frost: lens_blur_sigma(frost, scale),
             opacity: 0.0,
@@ -153,6 +155,12 @@ impl LensLayout {
             radii: physical.radii.map(|value| value as f32),
             bend: bend * (24.0 * scale as f32).min(36.0),
             center_strength: 0.36 * bend * lens.depth,
+            side_strength: if region.compact_optics {
+                0.
+            } else {
+                (0.60 * bend * (physical.width.round() / physical.height.round().max(1.0)) as f32)
+                    .min(0.85)
+            },
             dispersion: region.dispersion.unwrap_or(lens.dispersion)
                 * (6.0 * scale as f32).min(10.0),
             frost: region.lens_blur_sigma(scale, global_frost),
@@ -190,7 +198,7 @@ impl LensLayout {
             2. / self.width as f32,
             2. / self.height as f32,
             self.center_strength,
-            0.,
+            self.side_strength,
         ]
     }
 }

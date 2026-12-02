@@ -991,12 +991,17 @@ export const GlassWidgetPanels: StoryObj<typeof meta> = {
     const restingSheen = getComputedStyle(optic, '::after').backgroundImage.replace(/, none$/, '')
     await expect(restingSheen).toContain('linear-gradient')
     const field = player.querySelector('.lg-glass')!
-    const sharedOptic = getComputedStyle(field).backdropFilter.match(/url\([^)]+\)/)?.[0]
-    await expect(sharedOptic).toBeDefined()
+    const normalMap = (filter: string) => {
+      const id = filter.match(/url\(["']?#([^"')]+)/)?.[1]
+      return id && player.ownerDocument.getElementById(id)?.querySelector('feImage[result="bezel"]')?.getAttribute('href')
+    }
+    const sharedOptic = normalMap(getComputedStyle(field).backdropFilter)
+    await expect(sharedOptic).toBeTruthy()
     for (const surface of panels) {
       await expect(surface.backgroundColor).toBe(panels[0].backgroundColor)
       await expect(surface.backdropFilter).toContain('blur(')
-      await expect(surface.backdropFilter).toContain(sharedOptic!)
+      // Wide and short widgets can reduce the strength of the same field.
+      await expect(normalMap(surface.backdropFilter)).toBe(sharedOptic)
       // Reading panels can add a local contrast veil below this shared sheen.
       await expect(surface.backgroundImage.startsWith(restingSheen)).toBe(true)
     }

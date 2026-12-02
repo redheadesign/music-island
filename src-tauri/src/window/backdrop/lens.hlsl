@@ -13,6 +13,7 @@ cbuffer Glass : register(b0) {
     float opacity;
     float2 inverseHalfSize;
     float centerStrength;
+    float sideStrength;
 };
 
 float4 vertex(uint index : SV_VertexID) : SV_POSITION {
@@ -73,6 +74,15 @@ float4 pixel(float4 position : SV_POSITION) : SV_TARGET {
     float dome = saturate(1. - dot(radial, radial));
     float2 bodyShift = p * (centerStrength * dome * dome);
     float2 displaced = position.xy + bodyOrigin - bodyShift - normal * (strength * bend * rim * rim);
+    // At the two straight sidewalls the glass also lenses the tangent axis.
+    // Its compact support leaves both the roof and the bottom bevel unchanged.
+    [branch] if (sideStrength > 0.) {
+        float sideDistance = .5 * (1. - abs(radial.x));
+        float sideRatio = sideDistance / .060;
+        float sideBand = exp2(-sideRatio * sideRatio) * (1. - smoothstep(.15, .23, sideDistance));
+        float waist = 1. - smoothstep(.20, .57, abs(radial.y));
+        displaced.y -= p.y * sideStrength * sideBand * waist;
+    }
     float2 fringe = normal * (strength * dispersion * rim);
     float3 color = spectralSample(displaced, fringe);
     float alpha = opacity * coverage;

@@ -238,14 +238,16 @@ it('keeps clear widgets in the optical scene and forwards independent lens dials
     return <div ref={ref}><div data-blur className="island-card" />
       <div data-blur style={{ '--glass-region-bend': 0, '--glass-region-dispersion': .35 } as CSSProperties}>
         <button data-blur />
-      </div></div>
+      </div><button data-blur data-island-control="floating" /></div>
   }
   await act(async () => root.render(<ClearWidget />))
   await act(async () => vi.advanceTimersByTimeAsync(48))
   const frame = vi.mocked(setOverlayBackdrop).mock.lastCall?.[0]
   expect(frame?.lens).toEqual({ region: 0, ...previewOptics })
-  expect(frame?.regions).toHaveLength(2)
+  expect(frame?.regions).toHaveLength(3)
   expect(frame?.regions[1]).toMatchObject({ bend: 0, dispersion: .35 })
+  expect(frame?.regions[2]).toMatchObject({ compactOptics: true })
+  expect(frame?.regions[0].compactOptics).toBeUndefined()
   expect(frame?.regions[0].bend).toBeUndefined()
 })
 

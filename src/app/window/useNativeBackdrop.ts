@@ -36,6 +36,7 @@ export function measureNativeBackdropRegion(surface: HTMLElement, root: HTMLElem
     left: rect.left, top: rect.top, width: rect.width, height: rect.height,
     radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(radius) as [number, number, number, number],
     opacity,
+    ...(surface.dataset.islandControl === 'floating' && { compactOptics: true }),
     ...(Number.isFinite(override) && override >= 0 && { frost: Math.min(1, override) }),
     ...(Number.isFinite(blurRadius) && blurRadius > 0 && { blurRadius: Math.min(24, blurRadius) }),
     ...(Number.isFinite(bend) && { bend: Math.min(1, Math.max(0, bend)) }),

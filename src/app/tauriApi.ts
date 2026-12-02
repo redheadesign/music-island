@@ -35,6 +35,8 @@ export interface NativeBackdropRegion {
   /** Independent bend and RGB dispersion, inheriting the desktop lens when omitted. */
   bend?: number
   dispersion?: number
+  /** Detached action buttons follow the circular control material. */
+  compactOptics?: boolean
 }
 
 export interface NativeBackdropFrame {

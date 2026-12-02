@@ -1,8 +1,9 @@
-import { useId, useMemo } from 'react'
+import { useId, useLayoutEffect, useMemo } from 'react'
 import { relativeLuminance } from '../lib/accentTheme'
 import { GLASS_SURFACE_IDS, getSurfaceDefaults, normalizeAdvancedGlass, normalizeDesktopLens, usesIslandPlate, type AdvancedGlassOverrides, type DesktopLens, type GlassSurfaceId, type GlassSurfaceSettings } from '../lib/advancedGlass'
 import type { GlassMaterial } from '../lib/glassMaterialTokens'
 import { GlassRefractionFilter, type GlassRefraction } from './GlassRefractionFilter'
+import { fitGlassBezel } from './fitGlassBezel'
 
 // Each selector targets an existing surface. Its layout and event ownership
 // stay with the production component, including in the layout editor.
@@ -80,6 +81,13 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
   const scopeId = useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const { transparency, frost, parallax, highlight, edge } = base
   const { bend, dispersion, depth } = lens === false ? { bend: 0, dispersion: 0, depth: 0 } : normalizeDesktopLens(lens)
+  const fitOuter = raw !== null && !recorder && bend > 0
+  useLayoutEffect(() => {
+    if (!fitOuter || typeof ResizeObserver === 'undefined') return
+    const scope = document.querySelector<HTMLElement>('[data-glass-scope="' + scopeId + '"]')
+    const field = scope?.querySelector<SVGFilterElement>('filter[id="glass-optics-' + scopeId + '-0"]')
+    if (scope && field && !scope.hasAttribute('data-native-backdrop')) return fitGlassBezel(scope, field, bend)
+  }, [scopeId, fitOuter, bend, dispersion, depth])
   return useMemo(() => {
     const material = { transparency, frost, parallax, highlight, edge }
     const settings = normalizeAdvancedGlass(raw)
@@ -97,13 +105,13 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
     const rules: string[] = []
     // Share a single normal field across the outer plate and its widgets.
     // Chromium samples each silhouette separately; DWM owns the native ones.
-    function refractionFor(bend: number, dispersion: number, compact = false) {
+    function refractionFor(bend: number, dispersion: number, compact = false, outer = false) {
       if (!bend && !dispersion) return 'saturate(1)'
-      const key = [bend, dispersion, compact].join('/')
-      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion, depth, compact })
+      const key = [bend, dispersion, compact, outer].join('/')
+      if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion, depth, compact, outer })
       return 'url("#' + filters.get(key)!.id + '")'
     }
-    rules.push(root + ':not([data-native-backdrop]){--glass-region-refraction:' + refractionFor(bend, dispersion) + '}')
+    rules.push(root + ':not([data-native-backdrop]){--glass-region-refraction:' + refractionFor(bend, dispersion, false, !recorder) + '}')
     for (const group of groups) {
       const changed = settings[group]!
       const values = { ...getSurfaceDefaults(group, material), ...changed }

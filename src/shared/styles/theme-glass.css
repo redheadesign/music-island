@@ -42,9 +42,12 @@
   --glass-layer-tint: rgb(8 8 8 / calc(.32 - .18 * var(--glass-transparency)));
   --glass-island-opaque: #242424;
   --glass-depth: 0 9px 32px -16px rgb(0 0 0 / .46);
-  --island-plate-rim: inset 0 0 0 1px rgb(250 250 250 / .14),
-    inset 0 var(--glass-edge-width) rgb(255 255 255 / calc(.44 * var(--glass-highlight))),
-    inset 0 calc(0px - var(--glass-edge-width)) rgb(255 255 255 / calc(.16 * var(--glass-highlight)));
+  --island-rim-direction: calc(var(--glass-light-angle, 165deg) - 197deg);
+  --island-rim-x: calc(var(--glass-edge-width) * cos(var(--island-rim-direction)));
+  --island-rim-y: calc(var(--glass-edge-width) * sin(var(--island-rim-direction)));
+  --island-plate-rim: inset 0 0 0 1px rgb(247 248 255 / calc(.50 * var(--glass-highlight))),
+    inset calc(.95 * var(--island-rim-x)) calc(.98 * var(--island-rim-y)) rgb(250 252 255 / min(.86, 1.16 * var(--glass-highlight))),
+    inset calc(-.52 * var(--island-rim-x)) calc(-1.28 * var(--island-rim-y)) rgb(18 24 35 / calc(.60 * var(--glass-highlight)));
   --island-plate-shadow: 0 5px 15px rgb(0 0 0 / .15);
   --island-button-pigment: rgb(var(--glass-ink));
   --island-button-pigment-weight: 8%;

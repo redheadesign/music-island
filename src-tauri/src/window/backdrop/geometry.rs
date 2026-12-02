@@ -19,6 +19,8 @@ pub struct BackdropRegion {
     pub bend: Option<f32>,
     #[serde(default)]
     pub dispersion: Option<f32>,
+    #[serde(default)]
+    pub compact_optics: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -173,6 +175,7 @@ impl BackdropRegion {
             blur_radius: self.blur_radius.map(|radius| (radius * scale).min(32.0)),
             bend: None,
             dispersion: None,
+            compact_optics: false,
         }
     }
 }
@@ -210,6 +213,7 @@ mod tests {
             blur_radius: None,
             bend: None,
             dispersion: None,
+            compact_optics: false,
         };
         let physical = region.physical(1.5, 0.5);
         assert_eq!(
@@ -265,6 +269,7 @@ mod tests {
                 blur_radius: None,
                 bend: None,
                 dispersion: None,
+                compact_optics: false,
             };
             25
         ];
@@ -304,6 +309,7 @@ mod tests {
             blur_radius: None,
             bend: None,
             dispersion: None,
+            compact_optics: false,
         };
         frame.regions = vec![card.clone(), card.clone()];
         let lens = DesktopLensSettings {

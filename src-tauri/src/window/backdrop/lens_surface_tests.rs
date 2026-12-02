@@ -24,6 +24,7 @@ fn surfaces() -> Vec<BackdropRegion> {
         blur_radius: None,
         bend: None,
         dispersion: None,
+        compact_optics: false,
     };
     let widget = BackdropRegion {
         left: 20.,
@@ -237,6 +238,57 @@ fn depth_warps_both_axes_inside_the_bevel_and_keeps_the_optical_centre_fixed() -
 }
 
 #[test]
+fn sidewalls_displace_vertical_coordinates_locally_at_desktop_dpis() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    for dpi in [1_usize, 2] {
+        let w = 201 * dpi;
+        let h = 101 * dpi;
+        // y=0 tests the square, screen-attached top; y=7 is a free plate.
+        for origin_y in [0, 7] {
+            let render = |compact_optics| {
+                let region = BackdropRegion {
+                    width: 201.,
+                    height: 101.,
+                    radii: [0., 0., 15., 15.],
+                    compact_optics,
+                    ..surfaces().remove(0)
+                };
+                let lens = DesktopLensSettings {
+                    bend: 0.58,
+                    depth: 0.,
+                    ..settings()
+                };
+                let scene = LensScene::from_regions(&[region], dpi as f64, 0., lens).unwrap();
+                render_coordinates_at(&gpu, scene, POINT { x: 11, y: origin_y })
+            };
+            // Both exposures use the same physical bevel. The ordinary plate
+            // also has the sidewall profile, whereas compact controls omit it.
+            let radial = render(true)?;
+            let sidewall = render(false)?;
+            let dy = |x: usize, y: usize| {
+                let i = y * w + x;
+                i16::from(sidewall[i][1]) - i16::from(radial[i][1])
+            };
+            let near = 6 * dpi;
+            let top = 33 * dpi;
+            let bottom = h - 1 - top;
+            let left = dy(near, top);
+            assert!((5.5..=9.0).contains(&(f64::from(left) / dpi as f64)));
+            assert!((left - dy(w - near - 1, top)).abs() <= 1);
+            assert!((left + dy(near, bottom)).abs() <= 1);
+            assert!((left + dy(w - near - 1, bottom)).abs() <= 1);
+            assert!(dy(18 * dpi, top) < left);
+            assert_eq!(dy(52 * dpi, top), 0);
+            assert_eq!(dy(near, 10 * dpi), 0);
+            assert_eq!(dy(near, h - 1 - 10 * dpi), 0);
+            assert_eq!(dy(near, h / 2), 0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn compiled_lens_keeps_the_single_or_three_tap_sampling_budget() -> Result<()> {
     use windows::Win32::Graphics::Direct3D::Fxc::D3DDisassemble;
     let shader = compile_shader(s!("pixel"), s!("ps_4_0"))?;
@@ -272,6 +324,14 @@ fn compiled_lens_keeps_the_single_or_three_tap_sampling_budget() -> Result<()> {
 }
 
 fn render_coordinates(gpu: &LensDevice, scene: LensScene) -> Result<Vec<[u8; 4]>> {
+    render_coordinates_at(gpu, scene, POINT { x: 11, y: 7 })
+}
+
+fn render_coordinates_at(
+    gpu: &LensDevice,
+    scene: LensScene,
+    origin: POINT,
+) -> Result<Vec<[u8; 4]>> {
     let width = scene.bounds.width;
     let height = scene.bounds.height;
     let source_width = width + 40;
@@ -345,7 +405,6 @@ fn render_coordinates(gpu: &LensDevice, scene: LensScene) -> Result<Vec<[u8; 4]>
     unsafe {
         gpu.context.ClearRenderTargetView(&target, &[0.; 4]);
     }
-    let origin = POINT { x: 11, y: 7 };
     for (_, plate) in scene.surfaces {
         let x = plate.left - scene.bounds.left;
         let y = plate.top - scene.bounds.top;
