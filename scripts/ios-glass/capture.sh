@@ -15,7 +15,8 @@ PY
 )
 udid=$(xcrun simctl create GlassProbe "$dtype" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
 echo "iPad: $dtype ($udid)"
-xcrun simctl boot "$udid"
+xcrun simctl boot "$udid" &
+boot_pid=$!
 export SIMULATOR_DEVICE="$udid"
 src=scripts/ios-glass
 python3 - "$app/Info.plist" <<'PY'
@@ -28,10 +29,13 @@ data=dict(CFBundleExecutable="GlassProbe",CFBundleIdentifier="dev.redheadesign.G
 with open(sys.argv[1],"wb") as file: plistlib.dump(data,file)
 PY
 cp "$src/bare.png" "$app/"
+date -u '+Compile probe %T UTC'
 xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios26.0-simulator" -module-name GlassProbe "$src/Probe.swift" -o "$app/GlassProbe"
 codesign --force --sign - "$app"
 python3 -m venv "$RUNNER_TEMP/probe-tools"
 "$RUNNER_TEMP/probe-tools/bin/pip" -q install Pillow
+wait "$boot_pid"
+date -u '+Await first boot %T UTC'
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl ui "$udid" appearance dark
 xcrun simctl install "$udid" "$app"

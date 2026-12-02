@@ -61,7 +61,7 @@ final class Chart: UIViewController {
     private func glass(_ rect: CGRect, _ radius: CGFloat, _ style: UIGlassEffect.Style, _ parent: UIView) -> UIVisualEffectView {
         let result = UIVisualEffectView(effect: UIGlassEffect(style: style))
         result.frame = rect
-        result.cornerConfiguration = .fixed(radius)
+        result.cornerConfiguration = .corners(radius: .fixed(Double(radius)))
         parent.addSubview(result)
         return result
     }
