@@ -90,8 +90,10 @@ final class Capture: NSObject, NSApplicationDelegate {
         } catch { fputs("Capture failed: \(error)\n", stderr); exit(1) }
     }
 }
-let app = NSApplication.shared
-let recorder = Capture()
-app.setActivationPolicy(.regular)
-app.delegate = recorder
-app.run()
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let recorder = Capture()
+    app.setActivationPolicy(.regular)
+    app.delegate = recorder
+    withExtendedLifetime(recorder) { app.run() }
+}
