@@ -11,7 +11,8 @@ crate-type = ["cdylib"]
 [dependencies]
 music-island-dictation-protocol = { path = "../dictation-protocol" }
 anyhow = "1"
-ort = "=2.0.0-rc.12"
+libloading = "0.8.9"
+ort = { version = "=2.0.0-rc.12", features = ["alternative-backend"] }
 rustfft = "6"
 sentencepiece-rs = "=0.2.2"
 serde = { version = "1", features = ["derive"] }

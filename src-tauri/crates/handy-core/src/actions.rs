@@ -32,6 +32,25 @@ struct RecordingErrorEvent {
     detail: Option<String>,
 }
 
+fn capture_error_kind(detail: &str) -> &'static str {
+    if detail.starts_with("Failed to create SileroVad:") || detail.starts_with("Failed to create EarshotVad:") {
+        "vad_unavailable"
+    } else if is_microphone_access_denied(detail) {
+        "microphone_permission_denied"
+    } else if is_no_input_device_error(detail) {
+        "no_input_device"
+    } else {
+        "capture_failed"
+    }
+}
+
+#[test]
+fn recording_start_diagnostics_distinguish_detector_and_device_failures() {
+    assert_eq!(capture_error_kind("Failed to create SileroVad: ONNX Runtime API unavailable"), "vad_unavailable");
+    assert_eq!(capture_error_kind("Failed to open recorder: No input device found"), "no_input_device");
+    assert_eq!(capture_error_kind("Failed to start microphone stream: 0x80070005"), "microphone_permission_denied");
+}
+
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
 /// transcription pipeline finishes — whether it completes normally or panics.
 struct FinishGuard(AppHandle, Arc<TranscriptionManager>);
@@ -520,7 +539,8 @@ impl ShortcutAction for TranscribeAction {
                 .get_model_path(&selected_model)
             {
                 warn!("Not starting recording: no model can transcribe it ({})", e);
-                crate::status::result(app, String::new(), Some(e.to_string()));
+                crate::status::start_failed(app, "model_unavailable", e.to_string());
+                crate::overlay::show_start_error(app);
                 return;
             }
         }
@@ -645,17 +665,11 @@ impl ShortcutAction for TranscribeAction {
             // Starting failed (for example due to blocked microphone permissions).
             // Revert UI state so we don't stay stuck in the recording overlay.
             tm.cancel_stream();
-            utils::hide_recording_overlay(app);
             set_tray_state(app, TrayIconState::Idle);
             if let Some(err) = recording_error {
-                crate::status::result(app, String::new(), Some(err.to_string()));
-                let error_type = if is_microphone_access_denied(&err) {
-                    "microphone_permission_denied"
-                } else if is_no_input_device_error(&err) {
-                    "no_input_device"
-                } else {
-                    "unknown"
-                };
+                let error_type = capture_error_kind(&err);
+                crate::status::start_failed(app, error_type, err.clone());
+                crate::overlay::show_start_error(app);
                 let _ = app.emit(
                     "recording-error",
                     RecordingErrorEvent {

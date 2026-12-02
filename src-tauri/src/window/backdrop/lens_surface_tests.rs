@@ -38,6 +38,50 @@ fn surfaces() -> Vec<BackdropRegion> {
 }
 
 #[test]
+fn a_busy_capture_retains_only_the_presented_silhouettes_still_in_place() {
+    let regions = surfaces();
+    let scene = |regions: &[BackdropRegion]| LensScene::from_regions(regions, 1.5, 0.6, settings()).unwrap();
+    let body = scene(&regions[..1]);
+    let all = scene(&regions);
+    assert!(all.bounds.extends_beyond(body.bounds));
+    assert!(!body.bounds.extends_beyond(all.bounds));
+    assert!(all.retains(&body.surfaces), "a new widget must not flash the player");
+    let mut fading = regions.clone();
+    fading[1].opacity = 0.6;
+    assert!(scene(&fading).retains(&all.surfaces));
+    fading[1].left += 0.25;
+    assert!(!scene(&fading).retains(&all.surfaces));
+    assert!(!body.retains(&all.surfaces));
+    fading.push(BackdropRegion { left: 220., ..regions[1].clone() });
+    assert!(!scene(&fading).retains(&all.surfaces), "moving and adding widgets cannot reuse a stale mask");
+    let new_dpi = LensScene::from_regions(&regions, 2., 0.6, settings()).unwrap();
+    assert!(!new_dpi.retains(&all.surfaces));
+}
+
+#[test]
+fn first_present_blends_monotonically_without_an_unfiltered_frame() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let body = surfaces().remove(0);
+    for (host, lens) in [(1.0, 1.0), (0.32, 0.8), (0.0, 1.0)] {
+        for mix in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let under = super::super::handoff_underlay(host, lens, mix);
+            let plates = [
+                BackdropRegion { opacity: f64::from(under), ..body.clone() },
+                BackdropRegion { opacity: f64::from(lens * mix), ..body.clone() },
+            ];
+            let scene = LensScene::from_regions(&plates, 1., 0., settings()).unwrap();
+            let width = scene.bounds.width as usize;
+            let centre = render_coordinates(&gpu, scene)?[width * 15 + 30];
+            let expected = 255.0 * (host + mix * (lens - host));
+            assert!((f32::from(centre[3]) - expected).abs() <= 2.0,
+                "host={host}, lens={lens}, mix={mix}, pixel={centre:?}, expected alpha {expected}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn shared_crop_respects_overrides_and_keeps_distant_widgets_on_the_system_material() {
     let mut regions = surfaces();
     regions[1].bend = Some(0.);

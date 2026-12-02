@@ -88,6 +88,8 @@ mod tests {
     #[ignore = "requires the exported GigaAM model, reference speech and goldens"]
     fn windows_real_model_batch_stream_and_reset() -> Result<()> {
         let env = |key| std::env::var(key).with_context(|| format!("Missing {key}"));
+        let sdk = PathBuf::from(env("ORT_LIB_LOCATION")?);
+        crate::onnx_runtime::initialize(&sdk.join("onnxruntime.dll"))?;
         let directory = env("MUSIC_ISLAND_GIGAAM_TEST_MODEL")?;
         let mut reader = hound::WavReader::open(env("MUSIC_ISLAND_GIGAAM_TEST_WAV")?)?;
         let spec = reader.spec();

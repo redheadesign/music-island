@@ -106,6 +106,12 @@ pub(crate) struct LensLayout {
 }
 
 impl LensLayout {
+    fn extends_beyond(self, other: Self) -> bool {
+        self.left < other.left || self.top < other.top
+            || self.left + self.width as i32 > other.left + other.width as i32
+            || self.top + self.height as i32 > other.top + other.height as i32
+    }
+
     fn union(self, other: Self) -> Self {
         let left = self.left.min(other.left);
         let top = self.top.min(other.top);
@@ -232,6 +238,16 @@ pub(crate) struct LensScene {
 }
 
 impl LensScene {
+    /// A busy capture callback does not invalidate already presented pixels.
+    /// Controls can fade or change their optics while the same silhouettes
+    /// remain in place. Removed or moved surfaces must never linger.
+    pub(super) fn retains(&self, presented: &[(usize, LensLayout)]) -> bool {
+        presented.iter().all(|(index, old)| self.surfaces.iter().any(|(i, new)| {
+            i == index && (old.left, old.top, old.optical_box, old.radii, old.open_top)
+                == (new.left, new.top, new.optical_box, new.radii, new.open_top)
+        }))
+    }
+
     pub(crate) fn from_regions(
         regions: &[BackdropRegion],
         scale: f64,
@@ -384,8 +400,16 @@ pub(super) struct DesktopLens {
     capture: Option<(Sender<()>, CaptureExclusion)>,
     renderer: Arc<Mutex<LensRenderer>>,
     root: ContainerVisual,
-    visual: SpriteVisual,
+    pub(super) visual: SpriteVisual,
     visible: bool,
+    presented_bounds: Option<(i32, i32, u32, u32)>,
+}
+
+pub(super) enum LensUpdate {
+    Busy,
+    AwaitingCrop,
+    Waiting,
+    Presented(Vec<(usize, LensLayout)>),
 }
 
 /// Owns the immediate GPU context. The capture callback and occasional UI
@@ -400,6 +424,7 @@ struct LensRenderer {
     swapchain: IDXGISwapChain1,
     target: Option<ID3D11RenderTargetView>,
     layout: LensLayout,
+    requested_crop: Option<LensLayout>,
     surfaces: Vec<(usize, LensLayout)>,
     preparing: bool,
     frozen: bool,
@@ -578,6 +603,7 @@ impl DesktopLens {
             swapchain,
             target: None,
             layout: band,
+            requested_crop: None,
             surfaces: Vec::new(),
             preparing: true,
             frozen: false,
@@ -600,6 +626,7 @@ impl DesktopLens {
             root: root.clone(),
             visual,
             visible: false,
+            presented_bounds: None,
         };
         root.Children()?.InsertAtTop(&lens.visual)?;
         // This worker owns the WGC session, including Close, so cancelling a
@@ -631,12 +658,12 @@ impl DesktopLens {
         Ok(lens)
     }
 
-    pub(super) fn configure(&mut self, scene: &LensScene) -> Result<Option<Vec<usize>>> {
+    pub(super) fn configure(&mut self, scene: &LensScene) -> Result<LensUpdate> {
         // A WGC callback might be filtering the current frame. Leave the
         // latest geometry pending instead of blocking the window thread.
         let mut renderer = match self.renderer.try_lock() {
             Ok(renderer) => renderer,
-            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::WouldBlock) => return Ok(LensUpdate::Busy),
             Err(TryLockError::Poisoned(_)) => return Err(E_FAIL.into()),
         };
         if let Some(error) = renderer.failure.take() {
@@ -645,7 +672,7 @@ impl DesktopLens {
         if (renderer.preparing && renderer.source.is_none())
             || (self.capture.is_none() && !scene.bounds.snapshot)
         {
-            return Ok(None);
+            return Ok(LensUpdate::Waiting);
         }
         let subset;
         let scene = if renderer.frozen {
@@ -657,15 +684,28 @@ impl DesktopLens {
             } else {
                 drop(renderer);
                 self.hide()?;
-                return Ok(Some(Vec::new()));
+                return Ok(LensUpdate::Presented(Vec::new()));
             }
         } else {
             scene
         };
         let layout = scene.bounds;
+        // A newly mounted widget may be beyond the live crop. Keep the
+        // presented swapchain intact until the one WGC stream supplies it.
+        // The extra widget still has a host backdrop in the meantime.
+        if !renderer.frozen && renderer.submitted && layout.extends_beyond(renderer.layout)
+            && scene.retains(&renderer.surfaces)
+            && renderer.cached_origin(layout)?.is_none() {
+            renderer.requested_crop = Some(layout);
+            return Ok(LensUpdate::AwaitingCrop);
+        }
+        renderer.requested_crop = None;
+        // A nonblocking Present can defer an opacity or optical update while
+        // the existing front buffer and visual are both still usable.
+        let kept_buffers = !renderer.preparing
+            && (layout.width, layout.height) == (renderer.layout.width, renderer.layout.height);
         if renderer.preparing || layout != renderer.layout || renderer.surfaces != scene.surfaces {
             renderer.configure(scene)?;
-            fit_visual(&self.visual, layout)?;
         } else if !renderer.submitted {
             // Retry a busy swap chain even if the desktop is static and the
             // prepared layout has not changed between requests.
@@ -676,8 +716,16 @@ impl DesktopLens {
             renderer.frozen = true;
         }
         drop(renderer);
+        if !submitted && self.visible && kept_buffers {
+            return Ok(LensUpdate::Busy);
+        }
+        let bounds = (layout.left, layout.top, layout.width, layout.height);
+        if submitted && self.presented_bounds != Some(bounds) {
+            fit_visual(&self.visual, layout)?;
+            self.presented_bounds = Some(bounds);
+        }
         self.show_frame(submitted, layout.snapshot)?;
-        Ok(submitted.then(|| scene.surfaces.iter().map(|(i, _)| *i).collect()))
+        Ok(if submitted { LensUpdate::Presented(scene.surfaces.clone()) } else { LensUpdate::Waiting })
     }
 
     pub(super) fn draw(&mut self, retry: bool) -> Result<()> {
@@ -696,7 +744,7 @@ impl DesktopLens {
         if let Some(error) = renderer.failure.take() {
             return Err(error);
         }
-        if retry && std::mem::take(&mut renderer.retry_pending) && renderer.redraw {
+        if retry && std::mem::take(&mut renderer.retry_pending) && renderer.redraw && renderer.requested_crop.is_none() {
             renderer.present_cached()?;
         }
         Ok(())
@@ -771,35 +819,26 @@ impl LensRenderer {
         self.present_cached()
     }
 
-    fn source_covers_layout(&self) -> Result<bool> {
-        let Some(input) = &self.source else {
-            return Ok(false);
-        };
-        let body = self.body_rect()?;
-        let crop = input.crop;
-        Ok(body.left.max(0) >= crop.left
-            && body.top.max(0) >= crop.top
-            && body.right.min(self.source_size.Width) <= crop.right
-            && body.bottom.min(self.source_size.Height) <= crop.bottom)
-    }
-
-    fn present_cached(&mut self) -> Result<()> {
+    fn cached_origin(&self, layout: LensLayout) -> Result<Option<POINT>> {
         if self.monitor() != unsafe { MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST) } {
             return Err(E_FAIL.into());
         }
-        if let Some(input) = &self.source {
-            let body = self.body_rect()?;
-            let crop = input.crop;
-            if self.source_covers_layout()? {
-                self.submit_frame(
-                    POINT {
-                        x: body.left - crop.left,
-                        y: body.top - crop.top,
-                    },
-                    (crop.right - crop.left) as u32,
-                    (crop.bottom - crop.top) as u32,
-                )?;
-            }
+        let Some(input) = &self.source else {
+            return Ok(None);
+        };
+        let body = self.body_rect(layout)?;
+        let crop = input.crop;
+        Ok((body.left.max(0) >= crop.left
+            && body.top.max(0) >= crop.top
+            && body.right.min(self.source_size.Width) <= crop.right
+            && body.bottom.min(self.source_size.Height) <= crop.bottom)
+            .then_some(POINT { x: body.left - crop.left, y: body.top - crop.top }))
+    }
+
+    fn present_cached(&mut self) -> Result<()> {
+        if let Some(origin) = self.cached_origin(self.layout)? {
+            let crop = self.source.as_ref().ok_or(E_FAIL)?.crop;
+            self.submit_frame(origin, (crop.right - crop.left) as u32, (crop.bottom - crop.top) as u32)?;
         }
         Ok(())
     }
@@ -898,6 +937,14 @@ impl LensRenderer {
             self.redraw = false;
             return Ok(());
         }
+        if self.requested_crop.is_some() {
+            if !same_crop {
+                unsafe { PostMessageW(Some(self.hwnd()), LENS_FRAME, WPARAM(0), LPARAM(0))?; }
+            }
+            // The UI thread presents the new union. Keep the old front buffer
+            // and avoid a second Present for the same incoming desktop frame.
+            return Ok(());
+        }
         if crosses_crop {
             self.present_attempts = 0;
         }
@@ -942,25 +989,26 @@ impl LensRenderer {
         })
     }
 
-    fn body_rect(&self) -> Result<RECT> {
+    fn body_rect(&self, layout: LensLayout) -> Result<RECT> {
         let client = self.client_origin()?;
-        let left = client.x + self.layout.left;
-        let top = client.y + self.layout.top;
+        let left = client.x + layout.left;
+        let top = client.y + layout.top;
         Ok(RECT {
             left,
             top,
-            right: left + self.layout.width as i32,
-            bottom: top + self.layout.height as i32,
+            right: left + layout.width as i32,
+            bottom: top + layout.height as i32,
         })
     }
 
     fn crop_rect(&self) -> Result<(RECT, POINT)> {
+        let requested = self.requested_crop.unwrap_or(self.layout);
         let RECT {
             left,
             top,
             right,
             bottom,
-        } = self.body_rect()?;
+        } = self.body_rect(requested)?;
         let pad = 64;
         let crop = RECT {
             left: (left - pad).max(0),

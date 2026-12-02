@@ -56,7 +56,16 @@ export function DictationOverlayView({ status, visible, levels, text, locale = '
   const label = status.phase === 'transcribing' && status.modelLoading ? loadingLabel : labels[status.phase]?.[ru ? 0 : 1] ?? ''
   const error = status.phase === 'error'
   let message = label
-  if (error && status.error === 'microphone-silent') {
+  if (error && status.startError) {
+    const messages = {
+      vad_unavailable: ['Не загрузился детектор речи', 'Voice detector could not load'],
+      model_unavailable: ['Модель распознавания недоступна', 'Speech model unavailable'],
+      microphone_permission_denied: ['Нет доступа к микрофону', 'Microphone access denied'],
+      no_input_device: ['Микрофон не найден', 'No microphone found'],
+      capture_failed: ['Не удалось открыть микрофон', 'Could not open microphone'],
+    }
+    message = messages[status.startError]?.[ru ? 0 : 1] ?? label
+  } else if (error && status.error === 'microphone-silent') {
     message = ru ? 'Нет сигнала с микрофона' : 'No microphone signal'
   } else if (error && status.error === 'target-elevated') {
     message = ru ? 'Окно запущено от администратора. Скопируйте текст.' : 'The target runs as administrator. Copy your text.'

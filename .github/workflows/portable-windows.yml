@@ -246,6 +246,8 @@ jobs:
               $bundles.Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $bundles[0].FullName 'music_island_dictation.dll'))) {
             throw 'Dictation runtime cache migration failed'
           }
+          python scripts/check-dictation-onnx-isolation.py $bundles[0].FullName $env:ONNX_RUNTIME_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Dictation failed with Microsoft ONNX Runtime already loaded' }
           Add-Content $env:GITHUB_STEP_SUMMARY 'Dictation cache migration passed in a disposable profile.'
           Add-Content $env:GITHUB_STEP_SUMMARY "Music Island $version (Windows x64) — $($exe.Length) bytes"
           Add-Content $env:GITHUB_STEP_SUMMARY "`nSHA256: $sha256"

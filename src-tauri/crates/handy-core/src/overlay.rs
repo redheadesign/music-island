@@ -514,6 +514,22 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
     let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state));
 }
 
+pub fn show_start_error(app: &AppHandle) {
+    if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    let operation = crate::status::snapshot().operation_id;
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let current = crate::status::snapshot();
+        if current.operation_id == operation && current.phase == "error" {
+            show_overlay_state_on_main(&handle, "error");
+            // Schedule from the displayed error, using its normal reading time.
+            hide_recording_overlay(&handle);
+        }
+    });
+}
+
 fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
     // Size the overlay for this state (compact vs. streaming), then position it.
     let (width, height) = overlay_dimensions(state);

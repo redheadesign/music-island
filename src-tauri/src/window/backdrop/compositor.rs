@@ -31,7 +31,7 @@ use windows_numerics::{Vector2, Vector3};
 mod desktop_lens;
 #[path = "optics.rs"]
 mod optics;
-use desktop_lens::{DesktopLens, LensDevice};
+use desktop_lens::{DesktopLens, LensDevice, LensUpdate};
 pub(super) use desktop_lens::{LensLayout, LensScene, LENS_FRAME, LENS_PRESENT_TIMER, LENS_RETRY};
 
 pub(super) const LENS_HANDOFF_TIMER: usize = 0x4d49_4c48;
@@ -46,7 +46,7 @@ pub(super) struct HostBackdrop {
     brush: CompositionBackdropBrush,
     frost_factory: OnceCell<Option<CompositionEffectFactory>>,
     lens: Option<DesktopLens>,
-    lens_regions: Vec<usize>,
+    lens_regions: Vec<(usize, LensLayout)>,
     lens_lease: Weak<()>,
     opening: LensOpening,
     pending_layout: Option<Arc<LensScene>>,
@@ -232,30 +232,36 @@ impl HostBackdrop {
     }
 
     fn advance_handoff(&mut self) -> windows::core::Result<bool> {
+        let mut awaiting_crop = false;
         if let Some(scene) = self.pending_layout.clone() {
             self.poll_preparation()?;
             let ready = match self.lens.as_mut() {
                 Some(lens) => lens.configure(&scene)?,
-                None => None,
+                None => LensUpdate::Waiting,
             };
-            if let Some(covered) = ready {
+            awaiting_crop = matches!(&ready, LensUpdate::AwaitingCrop);
+            let keep_presented = matches!(&ready, LensUpdate::Busy) && scene.retains(&self.lens_regions);
+            if let LensUpdate::Presented(covered) = ready {
                 self.pending_layout = None;
                 let was_waiting = self.wait_started.take().is_some();
                 self.capture_band = None;
-                if self.opening.presented(true) && was_waiting && !scene.bounds.reduced_motion {
+                let first = self.opening.presented(true);
+                if was_waiting && (first || self.lens_regions.is_empty()) && !scene.bounds.reduced_motion {
                     self.blend_started = Some(Instant::now());
                 }
-                if self.lens_regions != covered {
+                if !self.lens_regions.iter().map(|(i, _)| i).eq(covered.iter().map(|(i, _)| i)) {
                     self.restore_system_regions()?;
-                    self.lens_regions = covered;
                 }
+                self.lens_regions = covered;
                 if self.lens_regions.is_empty() { self.blend_started = None; }
+            } else if awaiting_crop {
+                self.wait_started = None;
             } else if self.wait_started.get_or_insert_with(Instant::now).elapsed() >= CAPTURE_TIMEOUT {
                 // A capture that never supplies a frame must not poll forever.
                 self.opening = LensOpening::System;
                 self.stop_lens();
                 return Ok(false);
-            } else if !self.lens_regions.is_empty() {
+            } else if !keep_presented && !self.lens_regions.is_empty() {
                 // Never leave stale silhouettes in the gaps while a moved or resized
                 // layout waits for the next desktop crop.
                 if let Some(lens) = &mut self.lens { lens.hide()?; }
@@ -267,20 +273,23 @@ impl HostBackdrop {
                 (start.elapsed().as_secs_f32() / HANDOFF_DURATION.as_secs_f32()).min(1.0)
             });
             if let Some(lens) = &self.lens { lens.set_mix(mix)?; }
-            for region in self.lens_regions.iter().filter_map(|&index| self.regions.get(index)) {
+            for &(index, layout) in &self.lens_regions {
+                let Some(region) = self.regions.get(index) else { continue };
                 region.group.SetIsVisible(mix < 1.0)?;
                 if mix < 1.0 {
                     let opacity = region.previous.as_ref().map_or(1.0, |r| r.opacity as f32);
-                    region.group.SetOpacity(opacity * (1.0 - mix))?;
+                    region.group.SetOpacity(handoff_underlay(opacity, layout.opacity, mix))?;
                 }
             }
             if mix >= 1.0 { self.blend_started = None; }
         }
-        Ok(self.pending_layout.is_some() || self.blend_started.is_some())
+        // WGC posts LENS_FRAME when the enlarged crop has arrived. A static
+        // desktop can keep the existing lens and host widget without polling.
+        Ok((self.pending_layout.is_some() && !awaiting_crop) || self.blend_started.is_some())
     }
 
     fn restore_system_regions(&mut self) -> windows::core::Result<()> {
-        for region in self.lens_regions.drain(..).filter_map(|index| self.regions.get(index)) {
+        for region in self.lens_regions.drain(..).filter_map(|(index, _)| self.regions.get(index)) {
             let opacity = region.previous.as_ref().map_or(1.0, |r| r.opacity as f32);
             region.group.SetOpacity(opacity)?;
             region.group.SetIsVisible(true)?;
@@ -296,6 +305,10 @@ impl HostBackdrop {
     }
 
     pub(super) fn draw_lens(&mut self) {
+        if self.pending_layout.is_some() {
+            self.update_handoff();
+            return;
+        }
         if let Err(error) = self.poll_preparation() {
             self.lens_error(error);
         }
@@ -410,7 +423,12 @@ impl HostBackdrop {
         for (index, region) in regions.iter().enumerate() {
             if index == self.regions.len() {
                 let group = self.compositor.CreateContainerVisual()?;
-                self.root.Children()?.InsertAtTop(&group)?;
+                let children = self.root.Children()?;
+                if let Some(lens) = &self.lens {
+                    children.InsertBelow(&group, &lens.visual)?;
+                } else {
+                    children.InsertAtTop(&group)?;
+                }
                 self.regions.push(Surface {
                     group,
                     tiles: Vec::new(),
@@ -438,6 +456,13 @@ impl HostBackdrop {
         }
         Ok(())
     }
+}
+
+// Source-over gives the host only (1 - front) of the pixel. Fading both
+// sprites independently exposed 25% of the sharp desktop at mid-transition.
+fn handoff_underlay(host: f32, lens: f32, mix: f32) -> f32 {
+    if mix >= 1.0 { return 0.0; }
+    host * (1.0 - mix) / (1.0 - lens * mix)
 }
 
 impl Surface {

@@ -128,6 +128,26 @@ try {
   if (app.pid && app.exitCode === null) app.kill()
 }
 
+async function verifyCompactSpeech(modelDirectory) {
+  const profile = path.join(output, 'speech-probe')
+  await mkdir(profile)
+  const wav = path.join(profile, 'control.wav')
+  const synth = fileURLToPath(new URL('./synthetic-speech.ps1', import.meta.url))
+  execFileSync('powershell.exe', ['-NoProfile', '-File', synth, '-Output', wav, '-Repetitions', '1'], {
+    windowsHide: true, timeout: 30000,
+  })
+  execFileSync(exe, ['--dictation-runtime-check', modelDirectory, wav, 'auto', 'raw', 'GigaAMZapformerCompact', 'en'], {
+    env: { ...process.env, APPDATA: profile, LOCALAPPDATA: profile }, windowsHide: true, timeout: 180000,
+  })
+  const probe = JSON.parse(await readFile(path.join(profile, 'Music Island', 'dictation', 'runtime-check.json'), 'utf8'))
+  assert.equal(probe.vad, 'passed')
+  assert.equal(probe.engine, 'GigaAMZapformerCompact')
+  const words = new Set(String(probe.text).toLowerCase().match(/[a-z]+/g))
+  const matched = ['music', 'playing', 'settings', 'check', 'sound'].filter(word => words.has(word))
+  assert.ok(matched.length >= 4, 'Compact GigaAM did not recognize the control phrase: ' + probe.text)
+  return { vad: probe.vad, matched, backend: probe.backend }
+}
+
 async function verifyPublicModels(settings) {
   assert.ok(settings, 'Owned Settings WebView not found')
   const packs = JSON.parse(await readFile(new URL('../../src-tauri/crates/handy-core/src/catalog/gigaam-packs.json', import.meta.url), 'utf8'))
@@ -166,6 +186,7 @@ async function verifyPublicModels(settings) {
     assert.deepEqual((await readdir(path.join(modelsDir, id))).sort(), ['.verified', ...pack.files.map(file => file.name)].sort())
     const entry = { id, ...installed, removed: false, verifiedFiles: verified, workload: run.spans.filter(span => span.id === id) }
     publicResults.push(entry)
+    if (id === compactId) entry.speech = await verifyCompactSpeech(path.join(modelsDir, id))
     if (id === fullId) {
       for (const file of compactFiles) {
         const [original, shared] = await Promise.all([compactId, fullId].map(model =>

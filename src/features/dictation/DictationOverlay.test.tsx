@@ -12,6 +12,20 @@ vi.mock('framer-motion', () => ({ useReducedMotion: () => false }))
 vi.mock('./DictationCloudSurface', () => ({ DictationCloudSurface: () => <canvas data-recorder-renderer /> }))
 vi.mock('./DictationVisual', () => ({ DictationVisual: () => <svg data-recorder-renderer /> }))
 
+it('explains a detector failure before the first microphone samples arrive', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const container = document.createElement('div'), root = createRoot(container)
+  const status = { revision: 3, operationId: 1, phase: 'error', ready: false, text: '', error: 'native detector error', startError: 'vad_unavailable' as const }
+  try {
+    await act(async () => root.render(<DictationOverlayView visible reducedMotion status={status}
+      appearance={{ ...defaultDictationAppearance, theme: 'wave' }} levels={[]} text={{ committed: '', tentative: '' }}
+      cancel={async () => {}} copy={async () => {}} />))
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Не загрузился детектор речи')
+    expect(container.querySelector('[aria-label="Закрыть"]')).toBeTruthy()
+    expect(container.querySelector('[aria-label="Завершить запись"]')).toBeNull()
+  } finally { await act(async () => root.unmount()) }
+})
+
 it('uses release to finish in hold mode, and one finish action in toggle modes for every theme', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.createElement('div'), root = createRoot(container)

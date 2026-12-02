@@ -42,7 +42,15 @@ export function useDictationOverlay() {
       subscribe('hide-overlay', () => setVisible(false)),
       subscribe<number[]>('mic-level', setLevels),
       subscribe<{ operation_id: number; committed: string; tentative: string }>('stream-text-event', (next) => { if (next.operation_id === operation.current) setText(next) }),
-    ]).then(async () => { const next = await dictationApi.getStatus(); if (alive && next.revision > revision) { update(next); setVisible(['preparing', 'recording', 'streaming', 'transcribing', 'processing'].includes(next.phase)); setLive(next.phase === 'streaming') } }).catch(() => {})
+    ]).then(async () => {
+      const next = await dictationApi.getStatus()
+      if (alive && next.revision > revision) {
+        update(next)
+        const startupError = next.phase === 'error' && Boolean(next.startError)
+        setVisible(startupError || ['preparing', 'recording', 'streaming', 'transcribing', 'processing'].includes(next.phase))
+        setLive(next.phase === 'streaming')
+      }
+    }).catch(() => {})
     let changed = false
     const applyPreferences = (config: AppConfig) => {
       if (!alive) return

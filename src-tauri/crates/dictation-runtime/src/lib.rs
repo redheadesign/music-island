@@ -1,6 +1,7 @@
 //! Inference adapter derived from Handy 0.9.7 (MIT, see ../handy-core/LICENSE).
 //! Each loaded engine owns one worker. A streaming borrow never crosses FFI
 //! or outlives its session, and no Rust allocation is freed by another module.
+mod onnx_runtime;
 mod zapformer;
 use anyhow::{anyhow, bail, Result};
 use music_island_dictation_protocol::*;
@@ -421,9 +422,11 @@ fn worker(
 fn dispatch(request: Request, audio: &[f32]) -> Result<Value> {
     match request {
         Request::Initialize { directory } => {
+            let onnx_path = std::path::Path::new(&directory).join("music_island_onnxruntime.dll");
+            let onnx_version = onnx_runtime::initialize(&onnx_path)?;
             transcribe_cpp::init_logging();
             transcribe_cpp::init_backends(&directory)?;
-            Ok(json!({"abi":ABI_VERSION}))
+            Ok(json!({"abi":ABI_VERSION,"onnxVersion":onnx_version,"onnxApi":ort::MINOR_VERSION}))
         }
         Request::Devices => Ok(serde_json::to_value(devices())?),
         Request::Load { .. } | Request::VadLoad { .. } => {

@@ -254,6 +254,14 @@ export const WaveError: Story = {
     await expect(canvas.getByRole('button', { name: 'Закрыть' })).toBeVisible()
   },
 }
+export const VoiceDetectorStartupError: Story = {
+  ...Waves,
+  name: 'Волны · не загрузился детектор речи',
+  args: { ...Waves.args, status: { ...meta.args.status, phase: 'error', ready: false, error: 'VAD initialization failed', startError: 'vad_unavailable' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent('Не загрузился детектор речи')
+  },
+}
 export const SilentMicrophone: Story = {
   name: 'Микрофон передаёт тишину',
   args: { ...Waves.args, status: { ...meta.args.status, phase: 'error', error: 'microphone-silent' } },

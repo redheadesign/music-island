@@ -16,6 +16,8 @@ pub struct Snapshot {
     pub ready: bool,
     pub text: String,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_error: Option<&'static str>,
     pub shortcut_activation: crate::settings::ShortcutActivation,
     pub model_loading: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,6 +88,7 @@ pub fn begin(app: &AppHandle) -> bool {
         s.streaming = false;
         s.text.clear();
         s.error = None;
+        s.start_error = None;
     });
     true
 }
@@ -155,6 +158,7 @@ pub fn ready(app: &AppHandle) {
 }
 pub fn result(app: &AppHandle, text: String, error: Option<String>) {
     update(app, |s| {
+        s.start_error = None;
         s.text = text;
         s.phase = if error.is_some() {
             "error"
@@ -164,6 +168,15 @@ pub fn result(app: &AppHandle, text: String, error: Option<String>) {
         .into();
         s.error = error;
     });
+}
+
+pub fn start_failed(app: &AppHandle, kind: &'static str, detail: String) {
+    update(app, |s| {
+        s.phase = "error".into();
+        s.start_error = Some(kind);
+        s.error = Some(detail);
+    });
+    crate::diagnostics::event(&format!("recording start failed: {kind}"));
 }
 
 pub fn text_for_copy(operation_id: u64) -> Result<String, String> {

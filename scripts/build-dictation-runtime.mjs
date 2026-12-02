@@ -44,10 +44,19 @@ export function buildDictationRuntime({ debug = false, skipBuild = false } = {})
   if (!crt) throw new Error('Microsoft VC143 redistributable DLLs are required')
   files.push(...readdirSync(crt).filter((name) => name.endsWith('.dll')).map((name) => path.join(crt, name)))
   const digest = createHash('sha256')
-  const manifest = files.map((file) => { const data = readFileSync(file); if (!data.length) throw new Error(`Empty dependency: ${file}`); const sha256 = createHash('sha256').update(data).digest('hex'); digest.update(path.basename(file)); digest.update(sha256); return { file: path.basename(file), bytes: data.length, sha256 } })
+  const manifest = files.map((source) => {
+    // Keep Windows ML and the verified dictation runtime independently loadable in either order.
+    const file = path.basename(source) === 'onnxruntime.dll' ? 'music_island_onnxruntime.dll' : path.basename(source)
+    const data = readFileSync(source)
+    if (!data.length) throw new Error(`Empty dependency: ${source}`)
+    const sha256 = createHash('sha256').update(data).digest('hex')
+    digest.update(file)
+    digest.update(sha256)
+    return { file, bytes: data.length, sha256 }
+  })
   const directory = path.join(root, '.local/dictation-bundles', `${profile}-${digest.digest('hex').slice(0, 20)}`)
   mkdirSync(directory, { recursive: true })
-  files.forEach((file) => writeIfChanged(path.join(directory, path.basename(file)), readFileSync(file)))
+  files.forEach((source, i) => writeIfChanged(path.join(directory, manifest[i].file), readFileSync(source)))
   writeIfChanged(path.join(directory, 'manifest.json'), JSON.stringify({ abi: 1, upstream: 'Handy 0.9.7', commit: '05e0aedd2906f0d82722735f930465950c476b90', files: manifest }, null, 2))
   writeIfChanged(path.join(root, '.local/dictation-bundle-path.txt'), directory)
   return directory
