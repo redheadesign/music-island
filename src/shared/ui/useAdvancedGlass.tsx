@@ -125,7 +125,7 @@ export function useAdvancedGlass(raw: AdvancedGlassOverrides | null | undefined,
       // nested control whose entire edge shift is subpixel can skip that ray.
       const spread = typeof sampling === 'number' && 12 * dispersion * sampling < 1 ? 0 : dispersion
       const compactShift = typeof sampling === 'number' && controlWidth > 0
-        && .5 * bend * (15 / .45) * controlWidth / (compact ? 120 : 480) * sampling <= 1
+        && .5 * (bend / .45) * 15 * (controlWidth / (compact ? 120 : 480)) * sampling <= 1
       if ((!bend || compactShift) && !splitsGlassChannels(spread, compact)) return 'saturate(1)'
       const key = [bend, spread, compact, outer].join('/')
       if (!filters.has(key)) filters.set(key, { id: 'glass-optics-' + scopeId + '-' + filters.size, bend, dispersion: spread, depth, compact, outer })

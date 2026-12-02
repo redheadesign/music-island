@@ -44,8 +44,12 @@ export const LocalHeart: Story = {
     await userEvent.keyboard('{Enter}')
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     if (!matchMedia('(forced-colors: active)').matches) {
-      const glyph = button.querySelector('svg')!
-      await waitFor(() => expect(getComputedStyle(glyph).fill).toBe(getComputedStyle(button).color))
+      // The pulse remounts its SVG on completion. Read the visible glyph on each check.
+      await waitFor(() => {
+        const glyph = button.querySelector('svg')!
+        expect(glyph).toHaveAttribute('fill', 'currentColor')
+        expect(getComputedStyle(glyph).color).toBe(getComputedStyle(button).color)
+      })
     }
     await expect(canvasElement.querySelector('.island-feedback__wave')).not.toBeInTheDocument()
   },
