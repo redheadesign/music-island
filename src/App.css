@@ -70,12 +70,12 @@
 
 .island-top-chrome--opening {
   opacity: 0;
-  transition: opacity calc(var(--motion-unit) * 5.5) ease;
 }
 
-.island-top-chrome--opening .edge-peek,
-.island-top-chrome--opening .collapsed-progress {
-  transition: none !important;
+@media (prefers-reduced-motion: no-preference) {
+  .island-root:not(.reduced-motion) .island-top-chrome--opening {
+    transition: opacity calc(var(--motion-unit) * 5.5) ease;
+  }
 }
 
 .island-expanded-layer {

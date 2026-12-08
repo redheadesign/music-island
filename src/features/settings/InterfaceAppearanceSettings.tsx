@@ -6,7 +6,7 @@ import { GLASS_NUMERIC_RANGES, normalizeAdvancedGlass } from '../../shared/lib/a
 import { getInterfaceThemeDefinition, INTERFACE_THEME_IDS, INTERFACE_THEMES } from '../../shared/lib/interfaceTheme'
 import { normalizeIslandShader } from '../../shared/lib/shaderTuning'
 import type { AppConfig, Locale } from '../../shared/lib/types'
-import { getInterfaceTheme, getPlaybackWaveEnabled, getUiPrefs, withUiPrefs } from '../../shared/lib/uiPrefs'
+import { getInterfaceTheme, getIslandSnowEnabled, getPlaybackWaveEnabled, getUiPrefs, withUiPrefs } from '../../shared/lib/uiPrefs'
 import { AppearanceChoices } from './AppearanceChoices'
 import { Switch } from '../../shared/ui/SettingsControls'
 import { RangeSlider } from '../../shared/ui/RangeSlider'
@@ -68,7 +68,7 @@ export function PlaybackBackgroundSetting({ config, locale, onChange }: Appearan
   const t = createTranslator(locale)
   if (!getInterfaceThemeDefinition(getInterfaceTheme(config)).playbackWave) return null
   const shader = getUiPrefs(config).islandShader
-  const { bassFlashBrightness } = normalizeIslandShader(shader)
+  const { bassFlashBrightness, particleCount } = normalizeIslandShader(shader)
   const percent = (bassFlashBrightness / 100).toLocaleString(locale, { style: 'percent' })
   return <>
     <Switch
@@ -90,5 +90,10 @@ export function PlaybackBackgroundSetting({ config, locale, onChange }: Appearan
         <output htmlFor={sliderId} aria-hidden="true">{percent}</output>
       </div>
     </div>
+    <Switch label={t('settings.islandSnow')} checked={getIslandSnowEnabled(config) && particleCount > 0}
+      onChange={snowEnabled => onChange(withUiPrefs(config, {
+        snowEnabled,
+        ...(snowEnabled && particleCount === 0 && { islandShader: { ...shader, particleCount: undefined } }),
+      }))} />
   </>
 }

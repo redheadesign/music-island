@@ -43,7 +43,7 @@ export function serializeAppearancePreset(config: AppConfig): string {
       glass, glassOverrides: Object.fromEntries(Object.entries(glass).filter(([key]) =>
         Number.isFinite(ui.glassMaterial?.[key as keyof typeof glass]))),
       desktopGlass: { mode: normalizeDesktopGlassMode(ui.desktopGlassMode), ...normalizeDesktopLens(ui.desktopLens) },
-      shaders: { playbackWaveEnabled: ui.playbackWaveEnabled !== false, overrides: shaderOverrides(ui.islandShader, islandShader), effective: islandShader },
+      shaders: { playbackWaveEnabled: ui.playbackWaveEnabled !== false, snowEnabled: ui.snowEnabled !== false, overrides: shaderOverrides(ui.islandShader, islandShader), effective: islandShader },
     },
     dictation: {
       artwork: capsule.theme, palette: capsule.palette, chromatic: capsule.chromatic,

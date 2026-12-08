@@ -11,7 +11,7 @@ import { normalizeInterfaceTheme, type InterfaceThemeId } from '../../shared/lib
 import { getIslandLayout, moveIslandElement, withIslandLayout } from '../../shared/lib/islandLayout'
 import { getUiPrefs } from '../../shared/lib/uiPrefs'
 import { media, health } from '../fixtures'
-import { emitPreviewPlaybackBass, getPreviewPlaybackBassRequest } from '../mocks/tauriApi'
+import { emitPreviewPlaybackBass, getPreviewPlaybackBassRequest, setPreviewOpeningGate } from '../mocks/tauriApi'
 import { previewReducedTransparency } from '../mocks/reducedTransparency'
 import { useWorkshopConfig } from '../useWorkshopConfig'
 import { useUsageController } from '../../app/usage/useUsageController'
@@ -95,7 +95,8 @@ function IslandPreview({
     thumbnailDataUrl: firstCover,
   })
   const seekComposition = includeSeek ? withIslandLayout(config,
-    moveIslandElement(moveIslandElement(getIslandLayout(config), 'seekBack', 'player'), 'seekForward', 'player')) : config
+    (['seekBack', 'seekForward', 'volume'] as const).reduce(
+      (layout, control) => moveIslandElement(layout, control, 'player'), getIslandLayout(config))) : config
   const composition = factoryAppearance && claudeLimits
     ? withIslandLayout(seekComposition, moveIslandElement(getIslandLayout(seekComposition), 'claude', 'right'))
     : seekComposition
@@ -307,15 +308,15 @@ export const AdvancedGlassSurfaces: StoryObj<typeof meta> = {
     root.dataset.nativeBackdrop = 'active'
     await expect(getComputedStyle(lens, '::after').backgroundImage).toBe('none')
     await expect(getComputedStyle(lens).backdropFilter).toBe('none')
-    const innerButtons = [...card.querySelectorAll('.media-button:not(.media-navigation-button), .reaction-button')]
-    await expect(innerButtons.length).toBeGreaterThanOrEqual(2)
+    const innerButtons = [...card.querySelectorAll('[data-island-control="button"]')]
+    await expect(card.querySelectorAll('.reaction-button[data-island-control="glyph"]')).toHaveLength(2)
     await expect(card.querySelectorAll('.seek-step-button')).toHaveLength(2)
-    await expect(card.querySelectorAll('.reaction-button')).toHaveLength(2)
+    await expect(innerButtons.length).toBeGreaterThan(0)
     for (const button of innerButtons) {
       await expect(getComputedStyle(button).backdropFilter).toContain('blur(7.5px)')
       await expect(getComputedStyle(button).backdropFilter).toContain('glass-optics-')
     }
-    for (const button of card.querySelectorAll('.media-navigation-button')) {
+    for (const button of card.querySelectorAll('.media-navigation-button, .reaction-button')) {
       await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
       await expect(getComputedStyle(button).boxShadow).toBe('none')
       await expect(getComputedStyle(button).backdropFilter).toBe('none')
@@ -388,7 +389,7 @@ export const GlassOpticalSurface: StoryObj<typeof meta> = {
     await expect(card).not.toHaveAttribute('data-glass-light')
     await expect(getComputedStyle(lens).boxShadow).toBe('none')
     await expect(getComputedStyle(lens, '::before').content).toBe('none')
-    for (const control of card.querySelectorAll<HTMLButtonElement>('button:enabled:not(.media-navigation-button, .play-button)')) {
+    for (const control of card.querySelectorAll<HTMLButtonElement>('button:enabled:not([data-island-control="glyph"])')) {
       const { left, top, width, height } = control.getBoundingClientRect()
       move(control.querySelector('svg, span') ?? control, left + width / 2, top + height / 2)
       await waitFor(() => expect(control).toHaveAttribute('data-glass-light'))
@@ -421,8 +422,6 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
     const seek = canvas.getByRole('slider', { name: /Позиция трека|Seek track/ })
     const documentView = canvasElement.ownerDocument.defaultView!
     const forcedColors = documentView.matchMedia('(forced-colors: active)').matches
-    const restingLikeRim = documentView.getComputedStyle(like).boxShadow
-    const restingDislikeRim = documentView.getComputedStyle(dislike).boxShadow
     if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
       for (const button of [previous, next, seek]) {
         await expect(documentView.getComputedStyle(button).backdropFilter).toBe('none')
@@ -439,7 +438,9 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
         await expect(button.querySelector('svg')!.getBoundingClientRect().width).toBeGreaterThan(22)
       }
       for (const reaction of [like, dislike]) {
-        await expect(documentView.getComputedStyle(reaction).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+        await expect(documentView.getComputedStyle(reaction).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+        await expect(documentView.getComputedStyle(reaction).backgroundImage).toBe('none')
+        await expect(documentView.getComputedStyle(reaction, '::before').content).toBe('none')
         await expect(reaction.getBoundingClientRect().height / seek.getBoundingClientRect().height).toBeCloseTo(.75)
       }
       const codex = canvasElement.querySelector('.usage-chip__compact-provider[data-usage-provider="codex"]')!
@@ -463,13 +464,14 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
     await userEvent.click(currentDislike)
     await expect(currentDislike).toHaveAttribute('aria-pressed', 'true')
     await expect(currentDislike.querySelector('svg')).toHaveAttribute('fill', 'currentColor')
-    if (!forcedColors) await expect(documentView.getComputedStyle(currentDislike).boxShadow).toBe(restingDislikeRim)
+    if (!forcedColors) await expect(documentView.getComputedStyle(currentDislike).boxShadow).toBe('none')
     await userEvent.click(currentDislike)
     await userEvent.click(currentLike)
     await expect(currentLike).toHaveAttribute('aria-pressed', 'true')
     await expect(currentLike.querySelector('svg')).toHaveAttribute('fill', 'currentColor')
     if (!forcedColors) {
-      await expect(documentView.getComputedStyle(currentLike).boxShadow).toBe(restingLikeRim)
+      await expect(documentView.getComputedStyle(currentLike).boxShadow).toBe('none')
+      await expect(documentView.getComputedStyle(currentLike).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     }
     await userEvent.tab()
     await expect(settings).toHaveFocus()
@@ -710,9 +712,22 @@ export const GlassEdgeGesture: StoryObj<typeof meta> = {
     await waitFor(() => expect(cue).not.toBeVisible())
     await expect(island).toHaveClass('island-root--collapsed')
 
-    fireEvent.pointerOver(trigger, contact)
-    fireEvent.pointerMove(trigger, contact)
-    await waitFor(() => expect(cue).toBeVisible())
+    let acknowledge!: () => void
+    setPreviewOpeningGate(new Promise<void>(resolve => { acknowledge = resolve }))
+    try {
+      fireEvent.pointerOver(trigger, contact)
+      fireEvent.pointerMove(trigger, contact)
+      await waitFor(() => expect(island).toHaveClass('island-root--opening'), { timeout: 2000 })
+      await expect(cue).toBeVisible()
+      await expect(trigger).toHaveClass('edge-trigger--peeking')
+      await expect(Number(trigger.style.getPropertyValue('--peek-progress'))).toBe(1)
+      // The same fully inflated cue must survive a delayed native acknowledgment.
+      await new Promise(requestAnimationFrame)
+      await expect(cue).toBeVisible()
+    } finally {
+      acknowledge()
+      setPreviewOpeningGate()
+    }
     await waitFor(() => expect(island).toHaveClass('island-root--open'), { timeout: 2000 })
     const pause = within(canvasElement).getByRole('button', { name: /^(?:Pause|Пауза)$/ })
     await expect(pause.closest('[inert]')).toBeNull()

@@ -6,6 +6,15 @@
 }
 .reaction-glyph > svg { position: relative; }
 
+[data-interface-theme='glass'] button.reaction-button[data-island-control='glyph'] {
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+[data-interface-theme='glass'] .reaction-button .reaction-glyph { opacity: .8; }
+[data-interface-theme='glass'] .reaction-button:enabled:is(:hover, :focus-visible) .reaction-glyph { opacity: 1; }
+[data-interface-theme='glass'] .reaction-button:enabled:active .reaction-glyph { opacity: .72; }
+
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .reaction-button--like:not([data-reduced-motion], .reduced-motion *, [data-reduced-motion='true'] *) .reaction-glyph[data-pulse] > svg {
     animation: like-heartbeat var(--heart-duration, calc(var(--motion-unit) * 36)) cubic-bezier(.24,.72,.31,1) 1;

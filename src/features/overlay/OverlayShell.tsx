@@ -48,6 +48,7 @@ import {
   getInterfaceTheme,
   getLocalServersWidgetScale,
   getPlaybackWaveEnabled,
+  getIslandSnowEnabled,
   usesGlassMaterial,
   getUiPrefs,
   getUsageWidgetCompact,
@@ -242,7 +243,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   const [peekX, setPeekX] = useState(110)
   const [hideCollapsedProgress, setHideCollapsedProgress] = useState(false)
   const [isPeekGesture, setIsPeekGesture] = useState(false)
-  const [chromePeek, setChromePeek] = useState({ progress: 0, peekX: 110 })
 
   useEffect(() => {
     if (!isTauriRuntime() || !config) return
@@ -509,11 +509,15 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     }
 
     let cleanup: () => void = () => undefined
-    void onCollapsedGestureState(processState).then((unlisten) => {
-      if (active) cleanup = unlisten
-      else unlisten()
+    let receivedEvent = false
+    void onCollapsedGestureState(state => {
+      receivedEvent = true
+      processState(state)
+    }).then(unlisten => {
+      if (!active) { unlisten(); return }
+      cleanup = unlisten
+      void getCollapsedGestureState().then(state => { if (!receivedEvent) processState(state) })
     })
-    void getCollapsedGestureState().then(processState)
 
     return () => {
       active = false
@@ -734,10 +738,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
     clearPeekResetTimer()
     stopEdgePressure()
     clearCloseTimer()
-    setChromePeek({
-      progress: peekProgress,
-      peekX,
-    })
     setHideCollapsedProgress(true)
     setWindowPhase('opening')
     // Issue the native hit-band request while React mounts the controls.
@@ -986,25 +986,25 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
             'island-top-chrome',
             expandedVisible ? 'island-top-chrome--opening' : '',
           ].join(' ')}
-          inert={expandedMounted || undefined}
+          inert={expandedVisible || undefined}
         >
           <div
             className={[
               'edge-trigger',
-              (windowPhase === 'collapsed' && peekProgress > 0.001) || (windowPhase === 'opening' && chromePeek.progress > 0.001) ? 'edge-trigger--peeking' : '',
+              peekProgress > 0.001 ? 'edge-trigger--peeking' : '',
             ].join(' ')}
             data-pointer-fallback={!isTauriRuntime() || undefined}
             style={
               {
-                '--peek-progress': windowPhase === 'opening' ? chromePeek.progress : peekProgress,
-                '--peek-x': `${windowPhase === 'opening' ? chromePeek.peekX : peekX}px`,
+                '--peek-progress': peekProgress,
+                '--peek-x': `${peekX}px`,
               } as CSSProperties
             }
             aria-hidden="true"
             onPointerEnter={startPeek}
             onPointerMove={updatePeek}
-            onPointerLeave={handlePointerLeave}
-            onPointerCancel={handlePointerLeave}
+            onPointerLeave={isTauriRuntime() ? undefined : handlePointerLeave}
+            onPointerCancel={isTauriRuntime() ? undefined : handlePointerLeave}
           >
             <IslandTopIndicator progressPercent={progressPercent} hidden={hideCollapsedProgress || (isPeekGesture && peekProgress > 0.08)} />
           </div>
@@ -1025,7 +1025,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
               data-island-controls="nested"
               glassOptic={usesGlassMaterial(config)}
               opticActive={!reducedTransparency && !isTauriRuntime()}
-              particles={usesGlassMaterial(config)}
+              particles={getIslandSnowEnabled(config)}
               ambientRef={ambientRef}
               shaderTuning={uiPrefs.islandShader}
               playbackWave={hasPlaybackWave}

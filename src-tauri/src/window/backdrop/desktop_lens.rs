@@ -574,7 +574,9 @@ impl CaptureStream {
             frame_token: None,
             closed_token: None,
         };
-        let _ = capture.session.SetIsCursorCaptureEnabled(false);
+        // A captured cursor would draw a second pointer inside the glass.
+        // Use the system backdrop if Windows cannot exclude it.
+        capture.session.SetIsCursorCaptureEnabled(false)?;
         let _ = capture.session.SetIsBorderRequired(false);
         let dirty_tracking = capture
             .session

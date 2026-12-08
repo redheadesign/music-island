@@ -34,6 +34,7 @@ export interface UiPrefs {
   desktopLens?: Partial<DesktopLens>
   interfacePalette?: InterfacePaletteId
   playbackWaveEnabled?: boolean
+  snowEnabled?: boolean
   islandShader?: Partial<IslandShaderTuning>
   /** Settings update banner dismissed for this latest version */
   dismissedUpdateVersion?: string | null
@@ -77,6 +78,10 @@ export function usesGlassMaterial(config: AppConfig | null | undefined): boolean
 export function getPlaybackWaveEnabled(config: AppConfig | null | undefined): boolean {
   return getInterfaceThemeDefinition(getInterfaceTheme(config)).playbackWave === true
     && getUiPrefs(config).playbackWaveEnabled !== false
+}
+
+export function getIslandSnowEnabled(config: AppConfig | null | undefined): boolean {
+  return usesGlassMaterial(config) && getUiPrefs(config).snowEnabled !== false
 }
 
 export function normalizeUsageWidgetScale(value: unknown): number {

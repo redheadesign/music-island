@@ -5,6 +5,12 @@ import { checkForUpdates as checkBrowserUpdates } from '../../app/tauriApi'
 // The Storybook resolver lets this re-export reach the real browser adapter.
 export * from '../../app/tauriApi'
 
+let openingGate: Promise<void> | undefined
+export function setPreviewOpeningGate(gate?: Promise<void>) { openingGate = gate }
+export async function setOverlayBounds(expanded: boolean, _width: number, _height: number) {
+  if (expanded) await openingGate
+}
+
 const initialVolume: SystemVolumeSnapshot = { endpointId: 'preview-speakers', volume: 58, muted: false }
 let systemVolume: SystemVolumeSnapshot | null = initialVolume
 export function setSystemVolumePreview(value: SystemVolumeSnapshot | null) { systemVolume = value }

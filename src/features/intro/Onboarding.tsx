@@ -11,7 +11,7 @@ import { IslandLayoutEditor } from '../settings/IslandLayoutEditor'
 import { MusicModule } from '../music/MusicModule'
 import { getPreviewArtworkStyle, APPEARANCE_PREVIEW_MEDIA } from '../settings/previewMedia'
 import { DictationOverlayView } from '../dictation/DictationOverlay'
-import { getUiPrefs, getInterfacePalette, getInterfacePaletteStyle, getInterfaceTheme, getPlaybackWaveEnabled, usesGlassMaterial } from '../../shared/lib/uiPrefs'
+import { getUiPrefs, getInterfacePalette, getInterfacePaletteStyle, getInterfaceTheme, getIslandSnowEnabled, getPlaybackWaveEnabled, usesGlassMaterial } from '../../shared/lib/uiPrefs'
 import { useAdvancedGlass } from '../../shared/ui/useAdvancedGlass'
 import { getGlassMaterial, glassMaterialStyle } from '../../shared/lib/glassMaterial'
 import { getDictationAppearance } from '../../shared/lib/dictationAppearance'
@@ -84,7 +84,7 @@ export function Onboarding({ config, onFinish, exePath, dictationShortcut, initi
                 style={{ ...islandStyle, ...getPreviewArtworkStyle(glass) } as CSSProperties}
               >
                 {advanced.layers}
-                <IslandFeedback shaderTuning={shader} className="island-card island-surface" glassOptic={glass} particles={glass} playbackWave={playbackWave} playbackMotion={playing}>
+                <IslandFeedback shaderTuning={shader} className="island-card island-surface" glassOptic={glass} particles={getIslandSnowEnabled(demoConfig)} playbackWave={playbackWave} playbackMotion={playing}>
                   <MusicModule media={{ ...APPEARANCE_PREVIEW_MEDIA, playbackStatus: playing ? 'playing' : 'paused' }} progressMs={APPEARANCE_PREVIEW_MEDIA.positionMs} progressPercent={34} density="balanced" showArtwork showTitle showArtist showProgress showSource={false} showPreviousNext locale={locale} reducedMotion={reduced} onCommand={command => setPlaying(command === 'play-pause' ? !playing : true)} />
                 </IslandFeedback>
               </div>
