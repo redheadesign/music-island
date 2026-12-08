@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.2 — 2026-12-08
+
+- The top-edge cue fades out once as the island opens. The Glass lens uses a system backdrop when screen capture cannot exclude the pointer.
+- Glass like and dislike buttons use plain icons with hover feedback.
+- Turn off falling snow in Appearance independently of the playback wave.
+
 ## 3.4.0 — 2026-12-02
 
 - Choose light or dark Glass in Settings. Both appearances extend to widgets and playback controls. Dark Glass is the default.
