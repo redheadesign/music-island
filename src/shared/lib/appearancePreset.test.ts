@@ -17,7 +17,7 @@ it('exports one deterministic visual preset with active and inherited settings f
   const styled = withUiPrefs(config, {
     developerMode: false, glassAdvancedEnabled: false,
     glassMaterial: { frost: 0 }, advancedGlass: { transport: { bend: 0, background: '#AB12CD' } },
-    interfacePalette: 'ocean', playbackWaveEnabled: false, islandShader: { particleCount: 0, waveColor: '#abcdef', bassFlashBrightness: 0 },
+    interfacePalette: 'ocean', playbackWaveEnabled: false, snowEnabled: false, islandShader: { particleCount: 14, waveColor: '#abcdef', bassFlashBrightness: 0 },
     dictationAppearance: { theme: 'wave', palette: 'white', chromatic: false, materialTheme: 'glass', shaderTuning: { speed: 0 } },
   })
   const json = serializeAppearancePreset(styled)
@@ -27,8 +27,8 @@ it('exports one deterministic visual preset with active and inherited settings f
   expect(preset).toMatchObject({
     format: 'music-island.appearance', version: 1,
     island: { palette: 'ocean', colors: { customAccent: '#ffee99' }, glass: { frost: 0 },
-      shaders: { playbackWaveEnabled: false, overrides: { particleCount: 0, bassFlashBrightness: 0 },
-        effective: { waveSpeed: 1, particleCount: 0, bassFlashBrightness: 0 } } },
+      shaders: { playbackWaveEnabled: false, snowEnabled: false, overrides: { particleCount: 14, bassFlashBrightness: 0 },
+        effective: { waveSpeed: 1, particleCount: 14, bassFlashBrightness: 0 } } },
     surfaces: { overrides: { transport: { bend: 0, background: '#ab12cd' } },
       effective: { body: { frost: 0 }, transport: { bend: 0, background: '#ab12cd' }, progressFill: { brightness: 100 } } },
     dictation: { material: 'glass', effectiveGlass: { frost: 85 }, shaders: { overrides: { speed: 0 }, effective: { speed: 0, lightIntensity: 28 } } },

@@ -5,10 +5,19 @@ import { writeFile } from 'node:fs/promises'
 export function recordIslandReveal(page) {
   return page.addInitScript(() => {
     const frames = []
+    const cueFrames = []
     let request
     let startedAt
     function sample(now) {
       request = requestAnimationFrame(sample)
+      const chrome = document.querySelector('.island-top-chrome')
+      if (chrome?.closest('.island-root--opening, .island-root--open')) {
+        const cue = chrome.querySelector('.edge-peek')
+        cueFrames.push({
+          opening: Boolean(chrome.closest('.island-root--opening')),
+          opacity: Number(getComputedStyle(chrome).opacity) * Number(getComputedStyle(cue).opacity),
+        })
+      }
       const island = document.querySelector('.island-root--open')
       if (!island) return
       const zone = island.querySelector('.island-hover-zone')
@@ -34,7 +43,7 @@ export function recordIslandReveal(page) {
     request = requestAnimationFrame(sample)
     window.__finishIslandRevealTrace = () => {
       cancelAnimationFrame(request)
-      return frames
+      return { frames, cueFrames }
     }
   })
 }
@@ -42,8 +51,17 @@ export function recordIslandReveal(page) {
 export async function checkIslandReveal(page, reducedMotion, filename) {
   // Allow the short reveal to settle even when the story finishes on its first click.
   await page.waitForTimeout(300)
-  const frames = await page.evaluate(() => window.__finishIslandRevealTrace())
-  await writeFile(filename, JSON.stringify({ reducedMotion, frames }, null, 2))
+  const { frames, cueFrames } = await page.evaluate(() => window.__finishIslandRevealTrace())
+  await writeFile(filename, JSON.stringify({ reducedMotion, frames, cueFrames }, null, 2))
+  const pending = cueFrames.filter(frame => frame.opening)
+  assert.ok(pending.length && pending.every(frame => frame.opacity > .5), 'Edge cue disappeared before input was ready')
+  const revealed = cueFrames.filter(frame => !frame.opening)
+  assert.ok(revealed.length && revealed.at(-1).opacity === 0, 'Edge cue did not finish fading out')
+  let minimum = 1
+  for (const { opacity } of revealed) {
+    assert.ok(opacity <= minimum + .02, 'Edge cue flashed back during the handoff')
+    minimum = Math.min(minimum, opacity)
+  }
   assert.ok(frames.length > 1, 'Expected multiple interactive frames of the opened island')
   const spread = values => Math.max(...values) - Math.min(...values)
   const centersX = frames.map(({ settings }) => settings.x + settings.width / 2)

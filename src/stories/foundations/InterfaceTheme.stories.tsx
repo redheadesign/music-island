@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { SettingsWindow } from '../../features/settings/SettingsWindow'
 import { MusicModule } from '../../features/music/MusicModule'
+import { PlaybackModeButton } from '../../features/music/MusicControls'
 import { IslandActionButton } from '../../shared/ui/IslandActionButton'
 import { INTERFACE_THEME_IDS, type InterfaceThemeId } from '../../shared/lib/interfaceTheme'
 import { media } from '../fixtures'
@@ -19,6 +20,7 @@ export const ThirdTheme: StoryObj<typeof meta> = {
     <div className="island-root" data-interface-theme={fixture}>
       <IslandActionButton action="settings" label="Settings" />
       <div data-island-controls="nested">
+        <PlaybackModeButton kind="shuffle" />
         <MusicModule media={media} progressMs={73000} progressPercent={34} density="balanced" showArtwork
           showTitle showArtist showProgress showSource={false} showPreviousNext onCommand={() => {}} />
       </div>

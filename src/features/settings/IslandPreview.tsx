@@ -10,7 +10,7 @@ import type { AppConfig } from '../../shared/lib/types'
 import type { LocalServer } from '../../shared/lib/localServerTypes'
 import type { UsageSnapshot } from '../../shared/lib/usageTypes'
 import { islandArrangement, getIslandLayout, inlineActionsWidth, type IslandLayoutElement, type IslandLayoutZone } from '../../shared/lib/islandLayout'
-import { getUiPrefs, getInterfacePalette, getInterfacePaletteStyle, getInterfaceTheme, getLocalServersWidgetScale, getPlaybackWaveEnabled, usesGlassMaterial, getUsageWidgetCompact, getUsageWidgetScale, LOCAL_SERVERS_WIDGET_SCALE_RANGE } from '../../shared/lib/uiPrefs'
+import { getUiPrefs, getInterfacePalette, getInterfacePaletteStyle, getInterfaceTheme, getLocalServersWidgetScale, getIslandSnowEnabled, getPlaybackWaveEnabled, usesGlassMaterial, getUsageWidgetCompact, getUsageWidgetScale, LOCAL_SERVERS_WIDGET_SCALE_RANGE } from '../../shared/lib/uiPrefs'
 import { createTranslator } from '../../shared/i18n/messages'
 import { MusicModule } from '../music/MusicModule'
 import { LocalServersPanel } from '../overlay/LocalServersPanel'
@@ -187,7 +187,7 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
       {advanced.layers}
       <aside className="island-preview__satellite island-preview__satellite--left"><div className="island-preview__satellite-content" ref={leftContent}>{satellite('left')}</div></aside>
       <div ref={body} className="island-preview__body">
-        <IslandFeedback shaderTuning={getUiPrefs(config).islandShader} className="island-card island-surface" data-island-controls="nested" glassOptic={usesGlassMaterial(config)} opticActive={active && dimensions === null} particles={active && usesGlassMaterial(config)} playbackWave={active && playbackWave}>
+        <IslandFeedback shaderTuning={getUiPrefs(config).islandShader} className="island-card island-surface" data-island-controls="nested" glassOptic={usesGlassMaterial(config)} opticActive={active && dimensions === null} particles={active && getIslandSnowEnabled(config)} playbackWave={active && playbackWave}>
           <MusicModule media={media} layout={layout} progressMs={media.positionMs} progressPercent={34} density={config.layout.density} showArtwork={config.layout.showArtwork} showTitle={config.layout.showTitle} showArtist={config.layout.showArtist} showProgress={config.layout.showProgress} showSource={config.layout.showSource} showPreviousNext={config.layout.showPreviousNext} locale={config.appearance.locale} reducedMotion onCommand={() => undefined} renderElement={renderElement} renderZone={renderZone} />
         </IslandFeedback>
         <header className="island-actions">{renderZone('actions', layout.zones.actions.map((element) => (
