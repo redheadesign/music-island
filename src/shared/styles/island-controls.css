@@ -155,6 +155,9 @@
   :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] [data-island-control]:disabled { color: GrayText; opacity: 1; }
 }
 @media (forced-colors: none) {
+  .island-root[data-interface-theme='glass'] button[data-island-control='floating']:hover {
+    color: var(--island-glass-ink);
+  }
   .island-root[data-interface-theme='glass'][data-native-backdrop='unavailable'] [data-island-control='floating'] {
     background: var(--glass-island-opaque);
     backdrop-filter: none;
