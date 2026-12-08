@@ -2,6 +2,10 @@
 
 Music Island ships as a **portable** `music-island.exe` under GPL-3.0-or-later. That remains the forever distribution model: users download or auto-update the same single file from GitHub Releases. There is no installer requirement.
 
+## 3.4.2 release
+
+Music Island 3.4.2 shipped on December 8, 2026 from commit `47326253d71d07b4e775123df7da8db641d7d892`. The user approved the Windows x64 candidate. The published executable is 78,355,456 bytes and its SHA-256 matches the Windows artifact and the public checksum file (`0bbf8ed8bda63133ce2bb4d253ef252da0963ef90f84bb89f80ca5576038c0be`). The public update endpoint returns 3.4.2. [Release](https://github.com/redheadesign/music-island/releases/tag/v3.4.2) · [Windows build](https://github.com/redheadesign/music-island/actions/runs/48032573379) · [Build artifact](https://github.com/redheadesign/music-island/actions/runs/48032573379/artifacts/16156896307) · [Release notes](releases/3.4.2-release-notes.md)
+
 ## 3.4.0 release
 
 Music Island 3.4.0 shipped on December 2, 2026 from commit `c6c605353ad6d2d5478a23e29d64da0a29099393`. The Windows x64 executable is 78,346,752 bytes with SHA-256 `8da835cc1cf143ecb03afb1c0264519a00f49c9c433b89e7fe9c659adf3b75b5`. The Windows runner passed the component, Rust and portable runtime checks. The release owner confirmed immediate glass and working dictation on the downloaded candidate. GitHub Releases serves that same executable as the latest stable version. [Release](https://github.com/redheadesign/music-island/releases/tag/v3.4.0) · [Windows build](https://github.com/redheadesign/music-island/actions/runs/46938961308) · [Build artifact](https://github.com/redheadesign/music-island/actions/runs/46938961308/artifacts/15638889212) · [Release notes](releases/3.4.0-release-notes.md)
