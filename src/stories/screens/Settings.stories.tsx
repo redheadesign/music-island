@@ -256,9 +256,9 @@ export const GlassPlaybackBackground: Story = {
     await expect(snow).not.toBeChecked()
     await waitFor(() => expect(canvasElement.querySelector('.island-preview__body .island-particles')).toBeNull())
     await expect(previewWave()).toBeInTheDocument()
-    await expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+    await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
       plugins: expect.objectContaining({ settings: expect.objectContaining({ ui: expect.objectContaining({ snowEnabled: false }) }) }),
-    }))
+    })))
     await userEvent.click(snow)
     await expect(snow).toBeChecked()
     await userEvent.click(toggle)
