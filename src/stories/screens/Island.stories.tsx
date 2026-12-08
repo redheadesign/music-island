@@ -423,11 +423,8 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
     const documentView = canvasElement.ownerDocument.defaultView!
     const forcedColors = documentView.matchMedia('(forced-colors: active)').matches
     if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
-      for (const button of [previous, next, seek]) {
+      for (const button of [previous, next, seek, like, dislike]) {
         await expect(documentView.getComputedStyle(button).backdropFilter).toBe('none')
-      }
-      for (const reaction of [like, dislike]) {
-        await expect(documentView.getComputedStyle(reaction).backdropFilter).toContain('glass-optics-')
       }
       await expect(documentView.getComputedStyle(settings).backdropFilter).toContain('blur(')
       for (const button of [previous, next]) {

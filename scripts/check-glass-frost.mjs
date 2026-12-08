@@ -229,7 +229,7 @@ function luminance(rgb) {
 // Opaque control paints can be measured from their actual computed colors,
 // including Chromium's color(srgb ...) result for hovered/pressed mixes.
 export async function checkOpaqueGlassControl(page) {
-  const control = page.locator('.reaction-button--dislike')
+  const control = page.locator('[data-island-action="settings"]')
   const read = () => control.evaluate(async button => {
     const style = getComputedStyle(button)
     // Flush the pointer-state style before waiting for its paint transition.

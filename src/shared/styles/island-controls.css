@@ -73,16 +73,6 @@
   }
 }
 
-/* Each reaction samples the already painted waves and artwork. A single
-   inward edge separates the nested lens; its glyph carries no shadow. */
-@media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
-  .island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'])
-    :is(.reaction-button--like, .reaction-button--dislike) {
-    --island-lens-sheen: var(--glass-sheen);
-    --island-lens-shadow: var(--island-lens-rim, var(--glass-control-rim));
-  }
-}
-
 /* Quiet actions on a reading surface share its hit targets and focus states
    while leaving the plate visible right up to the label or icon. */
 .island-surface[data-island-surface] button[data-island-control='plain'] {
