@@ -74,6 +74,16 @@
   filter: drop-shadow(0 0 .8px rgb(var(--island-reading-pigment, 0 0 0)))
     drop-shadow(0 1px 1.2px rgb(var(--island-reading-pigment, 0 0 0) / .8));
 }
+.island-root :is(.reaction-button, .system-volume__button, [data-island-action]) > :is(svg, .reaction-glyph),
+.island-surface button[data-island-control='plain'] > svg {
+  transition: opacity var(--motion-fast) var(--ease-standard), scale var(--motion-normal) var(--ease-enter);
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .island-root:not(.reduced-motion) :is([data-island-action], .system-volume__button, [data-island-control='plain']):enabled:active > svg {
+    scale: .94;
+  }
+}
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
   .island-root :is(.reaction-button, .system-volume__button, [data-island-action]) > :is(svg, .reaction-glyph) {
     opacity: var(--island-glyph-opacity, .8);

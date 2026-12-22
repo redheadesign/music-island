@@ -58,6 +58,9 @@ pub(crate) const LENS_PRESENT_TIMER: usize = 0x4d49_4c50;
 const CAPTURE_BUFFERS: i32 = 2;
 const FRAME_INTERVAL: i64 = 160_000; // 16 ms, in 100 ns ticks
 const REVEAL_CROP_HOLD: Duration = Duration::from_millis(250);
+// Maximum height change of the 40 CSS px volume row at 120% island zoom.
+// The actual silhouette still uses its fractional, measured coordinates.
+const ROW_RESERVE: f64 = 40. * 1.2;
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const SAMPLE: DXGI_SAMPLE_DESC = DXGI_SAMPLE_DESC {
     Count: 1,
@@ -94,6 +97,7 @@ pub(crate) struct LensLayout {
     pub top: i32,
     pub width: u32,
     pub height: u32,
+    row_reserve: u32,
     // Fractional physical origin inside the integer capture and true CSS box
     // size. The window/crop still use whole pixels; the silhouette does not.
     optical_box: [f32; 4],
@@ -153,6 +157,25 @@ impl LensLayout {
             && self.top + self.height as i32 >= other.top + other.height as i32
     }
 
+    fn with_row_reserve(self) -> Self {
+        Self { height: (self.height + self.row_reserve).min(1024), ..self }
+    }
+
+    fn fits_crop(self, client: POINT, crop: RECT, monitor: SizeInt32) -> bool {
+        let area = self.monitor_rect(client);
+        // Keep the entire filter kernel in cached pixels. Only monitor edges
+        // legitimately clamp a sample, even for independently frosted widgets.
+        let margin = (self.dispersion + 3. * self.frost + 1.).ceil() as i32;
+        area.right > 0
+            && area.bottom > 0
+            && area.left < monitor.Width
+            && area.top < monitor.Height
+            && (area.left - margin).max(0) >= crop.left
+            && (area.top - margin).max(0) >= crop.top
+            && (area.right + margin).min(monitor.Width) <= crop.right
+            && (area.bottom + margin).min(monitor.Height) <= crop.bottom
+    }
+
     fn origin_in(self, output: Self, origin: POINT) -> POINT {
         POINT {
             x: origin.x + output.left - self.left,
@@ -185,6 +208,7 @@ impl LensLayout {
             top: 0,
             width: band_width as u32,
             height: (height.min(320.0) * scale).round().clamp(1.0, 1024.0) as u32,
+            row_reserve: (ROW_RESERVE * scale).ceil() as u32 + 1,
             optical_box: [0.; 4],
             open_top: false,
             radii: [0.0; 4],
@@ -215,6 +239,7 @@ impl LensLayout {
             top: top as i32,
             width: ((physical.left + physical.width).ceil() - left) as u32,
             height: ((physical.top + physical.height).ceil() - top) as u32,
+            row_reserve: (ROW_RESERVE * scale).ceil() as u32 + 1,
             optical_box: [
                 (physical.left - left) as f32,
                 (physical.top - top) as f32,
@@ -337,26 +362,7 @@ impl LensScene {
             .surfaces
             .iter()
             .copied()
-            .filter(|(_, s)| {
-                if output.is_some_and(|output| !output.contains(*s)) {
-                    return false;
-                }
-                let left = client.x + s.left;
-                let top = client.y + s.top;
-                let right = left + s.width as i32;
-                let bottom = top + s.height as i32;
-                // Linear sampling, chromatic fringe and the Gaussian filter need a
-                // margin. Monitor edges themselves legitimately clamp the sampler.
-                let margin = (s.dispersion + 3. * s.frost + 1.).ceil() as i32;
-                right > 0
-                    && bottom > 0
-                    && left < monitor.Width
-                    && top < monitor.Height
-                    && (left - margin).max(0) >= crop.left
-                    && (top - margin).max(0) >= crop.top
-                    && (right + margin).min(monitor.Width) <= crop.right
-                    && (bottom + margin).min(monitor.Height) <= crop.bottom
-            })
+            .filter(|(_, s)| output.is_none_or(|o| o.contains(*s)) && s.fits_crop(client, crop, monitor))
             .collect();
         let bounds = surfaces
             .iter()
@@ -487,7 +493,7 @@ struct LensRenderer {
     target: Option<ID3D11RenderTargetView>,
     output: Option<LensLayout>,
     layout: LensLayout,
-    reveal_crop: Option<(LensLayout, Instant)>,
+    reveal_crop: CropHold,
     surfaces: Vec<(usize, LensLayout)>,
     preparing: bool,
     frozen: bool,
@@ -748,9 +754,12 @@ impl DesktopLens {
             })
         });
         let subset;
+        // Live geometry inside the output must reach the capture worker even
+        // when it outgrows the last tight crop. Otherwise a new lower widget
+        // can stay on DWM indefinitely, even after fresh frames arrive.
         let scene = if renderer.frozen
             || output.is_some_and(|output| !output.contains(scene.bounds))
-            || renderer.cached_origin(scene.bounds)?.is_none()
+            || renderer.preparing && renderer.cached_origin(scene.bounds, &scene.surfaces)?.is_none()
         {
             let crop = renderer.source.as_ref().ok_or(E_FAIL)?.crop;
             let client = renderer.client_origin()?;
@@ -862,8 +871,11 @@ impl LensRenderer {
     fn configure(&mut self, scene: &LensScene) -> Result<()> {
         let layout = scene.bounds;
         let previous = self.layout;
+        let now = Instant::now();
         if self.preparing {
-            self.reveal_crop = Some((previous, Instant::now()));
+            self.reveal_crop = Some((previous, now));
+        } else if !self.frozen && !layout.snapshot {
+            self.reveal_crop = reserve_crop(self.reveal_crop, previous, layout, now);
         }
         let output = output_bounds(self.output, previous, layout);
         let resized = self.output != Some(output);
@@ -894,7 +906,11 @@ impl LensRenderer {
         self.present_cached()
     }
 
-    fn cached_origin(&self, layout: LensLayout) -> Result<Option<POINT>> {
+    fn cached_origin(
+        &self,
+        layout: LensLayout,
+        surfaces: &[(usize, LensLayout)],
+    ) -> Result<Option<POINT>> {
         if self.monitor() != unsafe { MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST) } {
             return Err(E_FAIL.into());
         }
@@ -902,17 +918,15 @@ impl LensRenderer {
             return Ok(None);
         };
         let client = self.client_origin()?;
-        let body = layout.monitor_rect(client);
         let crop = input.crop;
-        Ok((body.left.max(0) >= crop.left
-            && body.top.max(0) >= crop.top
-            && body.right.min(self.source_size.Width) <= crop.right
-            && body.bottom.min(self.source_size.Height) <= crop.bottom)
+        Ok(surfaces
+            .iter()
+            .all(|(_, surface)| surface.fits_crop(client, crop, self.source_size))
             .then(|| layout.origin_in_crop(client, crop)))
     }
 
     fn present_cached(&mut self) -> Result<()> {
-        if let Some(origin) = self.cached_origin(self.layout)? {
+        if let Some(origin) = self.cached_origin(self.layout, &self.surfaces)? {
             let crop = self.source.as_ref().ok_or(E_FAIL)?.crop;
             self.submit_frame(origin, (crop.right - crop.left) as u32, (crop.bottom - crop.top) as u32)?;
         }
@@ -1058,9 +1072,7 @@ impl LensRenderer {
     }
 
     fn crop_rect(&self) -> Result<(RECT, POINT)> {
-        let warm_band = self.reveal_crop
-            .filter(|(_, start)| start.elapsed() < REVEAL_CROP_HOLD)
-            .map(|(band, _)| band);
+        let warm_band = active_crop(self.reveal_crop, Instant::now());
         self.layout.capture_geometry(warm_band, self.client_origin()?, self.source_size)
     }
 
@@ -1161,12 +1173,35 @@ fn output_bounds(current: Option<LensLayout>, warm_band: LensLayout, scene: Lens
     // Reserve room for widgets from the existing warm band. A transparent
     // output margin is cheap and keeps the front buffer alive across reveals.
     // Desktop capture and blur still use the tight scene after the reveal.
-    let reserved = scene.union(current.unwrap_or(warm_band));
+    let reserved = scene.with_row_reserve().union(current.unwrap_or(warm_band));
     if validate_size(reserved).is_ok() {
         reserved
     } else {
-        scene
+        scene.with_row_reserve()
     }
+}
+
+type CropHold = Option<(LensLayout, Instant)>;
+
+fn active_crop(hold: CropHold, now: Instant) -> Option<LensLayout> {
+    hold.filter(|(_, changed)| now.duration_since(*changed) < REVEAL_CROP_HOLD)
+        .map(|(bounds, _)| bounds)
+}
+
+// Keep the capture and Direct2D blur textures stable while the body changes
+// height and displaces lower widgets. Fades and optical changes do not extend
+// the hold. Once still, the next desktop frame uses only the tight scene.
+fn reserve_crop(hold: CropHold, previous: LensLayout, next: LensLayout, now: Instant) -> CropHold {
+    if previous.contains(next) && next.contains(previous) {
+        return hold;
+    }
+    let reserved = active_crop(hold, now).unwrap_or(previous);
+    let bounds = if reserved.contains(next) {
+        reserved
+    } else {
+        output_bounds(Some(reserved), previous, next)
+    };
+    Some((bounds, now))
 }
 
 fn fit_visual(visual: &SpriteVisual, layout: LensLayout) -> Result<()> {

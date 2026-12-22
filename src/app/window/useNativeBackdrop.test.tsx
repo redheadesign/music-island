@@ -3,7 +3,7 @@ import { act, useRef, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setOverlayBackdrop, type NativeBackdropFrame } from '../tauriApi'
-import { useNativeBackdrop } from './useNativeBackdrop'
+import { measureNativeBackdropRegion, useNativeBackdrop } from './useNativeBackdrop'
 
 vi.mock('../tauriApi', () => ({ setOverlayBackdrop: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
@@ -91,6 +91,23 @@ it('publishes the final geometry after a slow IPC without creating an unbounded 
   await act(async () => { finish(true); await vi.advanceTimersByTimeAsync(20) })
   expect(setOverlayBackdrop).toHaveBeenCalledTimes(2)
   expect(vi.mocked(setOverlayBackdrop).mock.calls[1][0].regions[0].width).toBe(400)
+})
+
+it('sends the resized border box before paint and skips duplicate observations', async () => {
+  await act(async () => root.render(<Overlay />))
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  width = 265
+  await act(async () => { notifyResize() })
+  expect(vi.mocked(setOverlayBackdrop).mock.lastCall?.[0].regions[0].width).toBe(265)
+  await act(async () => { notifyResize(); await vi.advanceTimersByTimeAsync(50) })
+  expect(setOverlayBackdrop).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the scaled glass corners steady while a fractional row opens', () => {
+  container.style.cssText = 'box-sizing:border-box;width:240px;height:80.6px;border-bottom-right-radius:20px'
+  Object.defineProperties(container, { offsetWidth: { value: 240 }, offsetHeight: { value: 81 } })
+  vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 0, 216, 80.6 * .9))
+  expect(measureNativeBackdropRegion(container, container)?.radii[2]).toBeCloseTo(18, 3)
 })
 
 it('clears a disabled overlay once and stops observing the visual subtree', async () => {

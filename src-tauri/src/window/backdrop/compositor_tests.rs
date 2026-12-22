@@ -17,6 +17,46 @@ use windows::{
     },
 };
 
+#[test]
+fn recovery_waits_for_stable_shapes_only_after_a_forced_fallback() {
+    let start = Instant::now();
+    let mut bounds = LensLayout::capture_band(400., 320., 1., 0.6);
+    bounds.reduced_motion = false;
+    let mut recovery = LensRecovery::default();
+    assert!(!recovery.settling(start, bounds));
+    assert!(!recovery.presented(bounds));
+
+    recovery.fallback(start);
+    for frame in 1..=12 {
+        let now = start + Duration::from_millis(frame * 16);
+        assert!(recovery.settling(now, bounds));
+        recovery.moved(now);
+    }
+    let ready = start + Duration::from_millis(12 * 16) + RESIZE_SETTLE;
+    assert!(!recovery.settling(ready, bounds));
+    assert!(recovery.presented(bounds));
+    assert!(!recovery.presented(bounds));
+
+    for (snapshot, reduced_motion) in [(true, false), (false, true)] {
+        bounds.snapshot = snapshot;
+        bounds.reduced_motion = reduced_motion;
+        recovery.fallback(start);
+        assert!(!recovery.settling(start, bounds));
+        assert!(!recovery.presented(bounds));
+    }
+}
+
+#[test]
+fn handoff_keeps_the_source_over_opacity_of_each_surface() {
+    for (host, lens) in [(1., 1.), (0.25, 0.75), (0., 0.8)] {
+        for mix in [0., 0.4, 0.8, 1.] {
+            let underlay = handoff_underlay(host, lens, mix);
+            let alpha = lens * mix + (1. - lens * mix) * underlay;
+            assert!((alpha - (host + (lens - host) * mix)).abs() < 1e-6);
+        }
+    }
+}
+
 unsafe extern "system" fn checker_proc(
     hwnd: HWND,
     message: u32,

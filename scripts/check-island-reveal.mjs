@@ -50,7 +50,7 @@ export function recordIslandReveal(page) {
 
 export async function checkIslandReveal(page, reducedMotion, filename) {
   // Allow the short reveal to settle even when the story finishes on its first click.
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(380)
   const { frames, cueFrames } = await page.evaluate(() => window.__finishIslandRevealTrace())
   await writeFile(filename, JSON.stringify({ reducedMotion, frames, cueFrames }, null, 2))
   const pending = cueFrames.filter(frame => frame.opening)
@@ -75,10 +75,66 @@ export async function checkIslandReveal(page, reducedMotion, filename) {
   assert.ok(frames.some(frame => frame.opacity > 0 && frame.opacity < .99),
     'No intermediate opacity was sampled during the reveal')
   assert.ok(frames.at(-1).opacity >= .99, 'The reveal did not settle')
+  assert.ok(frames.every(({ opacity }, i) => !i || opacity >= frames[i - 1].opacity - .01),
+    'The island flashed during the reveal')
   const transcript = frames.filter(frame => frame.transcript)
   assert.ok(transcript.length > 1 && transcript.some(frame => frame.servers), 'Missing lower widget frames')
   assert.ok(transcript.some(frame => frame.widgetOpacity > 0 && frame.widgetOpacity < .99),
     'The lower widgets appeared without an intermediate opacity')
   assert.ok(spread(transcript.map(frame => frame.transcript.y)) <= 1,
     'The transcript jumped after appearing')
+}
+
+// Trace real layout rather than inferring motion from the CSS duration. A smooth
+// slider on top of a one-frame card resize would still jerk the desktop lens.
+export async function recordVolumeReveal(page) {
+  await page.evaluate(() => {
+    const card = document.querySelector('.island-card')
+    const speaker = card.querySelector('.system-volume__button')
+    const widget = document.querySelector('.island-local-servers')
+    const frames = []
+    let request
+    const sample = now => {
+      const { height, bottom } = card.getBoundingClientRect()
+      const { x, y } = speaker.getBoundingClientRect()
+      const range = card.querySelector('.system-volume__range')
+      frames.push({
+        timeMs: Math.round(now), height, x, y,
+        opacity: range ? Number(getComputedStyle(range).opacity) : 0,
+        gap: widget ? widget.getBoundingClientRect().top - bottom : null,
+        state: card.querySelector('.system-volume')?.dataset.state,
+      })
+      request = requestAnimationFrame(sample)
+    }
+    sample(performance.now())
+    window.__finishVolumeTrace = () => {
+      cancelAnimationFrame(request)
+      return frames
+    }
+  })
+}
+
+export async function checkVolumeReveal(page, reducedMotion, filename) {
+  const frames = await page.evaluate(() => window.__finishVolumeTrace())
+  await writeFile(filename, JSON.stringify(frames, null, 2))
+  const start = frames[0]
+  const peak = Math.max(...frames.map(frame => frame.height))
+  const intermediate = frame => frame.height > start.height + .1 && frame.height < peak - .1
+  assert.ok(peak > start.height + 10, 'Volume never expanded the card')
+  for (const frame of frames) {
+    assert.ok(Math.abs(frame.x - start.x) <= 1 && Math.abs(frame.y - start.y) <= 1, 'Volume moved its anchor')
+    if (frame.gap !== null) assert.ok(frame.gap > 0 && Math.abs(frame.gap - start.gap) <= 1, 'Widget failed to track the card')
+  }
+  if (reducedMotion) {
+    assert.ok(!frames.some(intermediate), 'Volume animated with reduced motion')
+    return
+  }
+  for (const state of ['open', 'closing']) {
+    const samples = frames.filter(frame => frame.state === state)
+    const direction = state === 'open' ? 1 : -1
+    assert.ok(samples.some(frame => intermediate(frame) && frame.opacity > 0 && frame.opacity < 1),
+      'Volume skipped intermediate frames during ' + state)
+    assert.ok(samples.every((frame, i) => !i || (frame.height - samples[i - 1].height) * direction >= -.1),
+      'Volume bounced during ' + state)
+  }
 }

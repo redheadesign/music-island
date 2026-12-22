@@ -12,9 +12,15 @@
    module also updates the measured card and the widgets anchored below it. */
 .music-module:has(.system-volume__range) {
   position: relative;
-  --volume-row: var(--space-8);
+  --volume-row: 0px;
   --volume-gutter: var(--space-4);
+  --volume-duration: var(--motion-normal);
   padding-bottom: var(--volume-row);
+  transition-property: padding-bottom, min-height;
+}
+.music-module:has(.system-volume[data-state='open']) {
+  --volume-row: var(--space-8);
+  --volume-duration: var(--motion-reveal);
 }
 .music-module[data-arrangement='inline'] { --volume-gutter: var(--space-2); }
 .music-module.music-module--empty:has(.system-volume__range) {
@@ -32,9 +38,28 @@
   align-items: center;
   box-sizing: border-box;
   height: calc(var(--volume-row) + var(--volume-gutter));
+  overflow: clip;
   padding: 0 var(--volume-gutter) var(--volume-gutter);
   gap: var(--space-3);
   color: var(--island-glass-ink, var(--fg-primary));
+  transition-property: height, opacity;
+}
+/* Both boxes use the same timeline so the top of the range stays below the
+   buttons, even mid-reversal. Motion tokens go to zero for both motion prefs. */
+.music-module:has(.system-volume__range),
+.system-volume__range {
+  transition-duration: var(--volume-duration);
+  transition-timing-function: var(--ease-reveal);
+}
+.system-volume__range[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
+@starting-style {
+  .system-volume__range {
+    height: var(--volume-gutter);
+    opacity: 0;
+  }
 }
 .system-volume__range > span {
   flex: 0 0 5ch;

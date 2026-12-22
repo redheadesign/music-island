@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { checkGlassActionGlyph, checkGlassFrost, checkGlassReadingTone, checkIslandWidgetTransmission, checkPlaybackWavePaint, checkRecorderContrast } from './check-glass-frost.mjs'
 import { checkRecorderWaves } from './check-recorder-waves.mjs'
-import { checkIslandReveal, recordIslandReveal } from './check-island-reveal.mjs'
+import { checkIslandReveal, recordIslandReveal, checkVolumeReveal, recordVolumeReveal } from './check-island-reveal.mjs'
 
 const criticalStories = [
   'screens-island--factory-glass-dark-desktop', 'screens-island--factory-glass-light-desktop',
@@ -12,7 +12,7 @@ const criticalStories = [
   'screens-settings--default', 'screens-settings--material-at-minimum-size', 'screens-settings--glass-playback-background', 'screens-settings--glass-material-tuning',
   'screens-settings--theme-switch', 'molecules-interfacepalettepicker--presets',
   'screens-settings--preview-readouts', 'screens-settings--preview-readouts-narrow',
-  'organisms-musicmodule--lower-row-volume', 'organisms-musicmodule--upper-row-volume', 'screens-island--volume-above-widgets',
+  'organisms-musicmodule--lower-row-volume', 'organisms-musicmodule--upper-row-volume', 'organisms-musicmodule--reduced-motion-volume', 'screens-island--volume-above-widgets',
   'molecules-dictationoverlay--glass-wave-accents',
   'screens-settings--glass-accessible', 'screens-island--glass-control-lenses-reduced-transparency', 'screens-island--light-glass-control-lenses-reduced-transparency',
   'screens-settings--taskbar', 'screens-settings--autostart-error',
@@ -87,8 +87,10 @@ try {
         const card = page.locator('.island-card')
         const origin = await speaker.boundingBox()
         const resting = await card.boundingBox()
+        await recordVolumeReveal(page)
         await speaker.hover({ timeout: 5000 })
         await slider.waitFor({ state: 'visible', timeout: 3000 })
+        await slider.evaluate(input => Promise.all(input.parentElement.getAnimations().map(anim => anim.finished)))
         const rect = await slider.boundingBox()
         const expanded = await card.boundingBox()
         const current = await speaker.boundingBox()
@@ -116,11 +118,13 @@ try {
         if (!await slider.isVisible()) throw new Error('Volume collapsed under the pointer')
         await page.screenshot({ path: path.join(output, id + '-hover.png') })
         await page.mouse.move(0, 0)
-        await slider.waitFor({ state: 'hidden', timeout: 3000 })
+        await slider.waitFor({ state: 'detached', timeout: 3000 })
+        await checkVolumeReveal(page, id.endsWith('--reduced-motion-volume'), path.join(output, id + '-motion.json'))
+        if (Math.abs((await card.boundingBox()).height - resting.height) > 1) throw new Error('Volume left a gap after closing')
         await speaker.press('ArrowDown')
         if (!await slider.evaluate(input => input === document.activeElement)) throw new Error('Volume missed keyboard focus')
         await page.keyboard.press('Escape')
-        await slider.waitFor({ state: 'hidden', timeout: 3000 })
+        await slider.waitFor({ state: 'detached', timeout: 3000 })
       }
       if (id === 'screens-settings--glass-material-tuning') {
         // Native summary activation requires browser keyboard events.
@@ -130,6 +134,11 @@ try {
         await group.waitFor({ state: 'hidden' })
         await summary.press('Enter')
         await group.waitFor({ state: 'visible' })
+        await summary.evaluate(async element => {
+          const details = element.closest('details')
+          await Promise.allSettled(details.getAnimations({ subtree: true })
+            .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished))
+        })
       }
       if (id === 'screens-island--glass-without-cover') {
         await checkGlassFrost(page)
@@ -139,6 +148,7 @@ try {
         await trigger.click({ timeout: 5000 })
         const popup = page.locator('.accent-picker')
         await popup.waitFor({ state: 'visible', timeout: 3000 })
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('.accent-picker')).opacity === '1')
         await page.screenshot({ path: path.join(output, id + '-open.png') })
         await page.setViewportSize({ width: 360, height: 480 })
         await page.waitForFunction(() => {

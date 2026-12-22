@@ -3,7 +3,7 @@
   inset: auto;
   z-index: 1000;
   margin: 0;
-  display: grid;
+  display: none;
   box-sizing: border-box;
   width: min(304px, calc(100vw - 2 * var(--space-3)));
   max-height: calc(100vh - 2 * var(--space-3));
@@ -15,6 +15,38 @@
   color: var(--fg-primary);
   background: var(--surface-raised);
   box-shadow: var(--shadow-popover);
+}
+
+/* Keep the same top-layer element for both directions. Focus and hit testing
+   leave immediately, even while the last visible frame fades out. */
+.accent-picker:popover-open { display: grid; }
+.accent-picker[inert] { pointer-events: none; }
+@supports not selector(:popover-open) {
+  .accent-picker:not([inert]) { display: grid; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .accent-picker {
+    --picker-duration: var(--motion-fast);
+    opacity: 0;
+    transform: scale(.96);
+    transition:
+      opacity var(--picker-duration) ease-out,
+      transform var(--picker-duration) var(--ease-enter),
+      display var(--picker-duration) allow-discrete,
+      overlay var(--picker-duration) allow-discrete;
+  }
+  .accent-picker:not([inert]) {
+    --picker-duration: var(--motion-normal);
+    opacity: 1;
+    transform: scale(1);
+  }
+  @starting-style {
+    .accent-picker:not([inert]) {
+      opacity: 0;
+      transform: scale(.96);
+    }
+  }
 }
 
 .accent-picker__pads,

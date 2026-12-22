@@ -16,8 +16,8 @@ export interface VolumeControls {
 export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale; audio?: VolumeControls }) {
   const button = useRef<HTMLButtonElement>(null)
   const slider = useRef<HTMLInputElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const open = expanded && !!audio?.available
+  const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
+  const open = phase === 'open' && !!audio?.available
   const focusSlider = useRef(false)
   const hovering = useRef(false)
   const pressed = useRef(false)
@@ -28,7 +28,7 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
     window.clearTimeout(timer.current)
     if (hovering.current || keyboard.current || pressed.current) return
     // The pointer may cross another player row on its way to the range.
-    timer.current = window.setTimeout(() => setExpanded(false), 500)
+    timer.current = window.setTimeout(() => setPhase('closing'), 500)
   }, [])
 
   useLayoutEffect(() => {
@@ -37,6 +37,18 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
       slider.current?.focus()
     }
   }, [open])
+
+  useEffect(() => {
+    if (phase !== 'closing') return
+    // CSS reverses from the current height. A shortened or disabled transition
+    // can finish sooner than the nominal duration, and cancellation rejects finished.
+    const transitions = slider.current?.parentElement?.getAnimations?.() ?? []
+    let active = true
+    void Promise.allSettled(transitions.map(transition => transition.finished)).then(() => {
+      if (active) setPhase(current => current === 'closing' ? 'closed' : current)
+    })
+    return () => { active = false }
+  }, [phase])
 
   useEffect(() => {
     if (!open) return
@@ -80,12 +92,12 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
   const action = muted ? (ru ? 'Включить системный звук' : 'Unmute system sound') : (ru ? 'Выключить системный звук' : 'Mute system sound')
   const unavailable = ru ? 'Нет устройства вывода звука' : 'No audio output device'
   const Speaker = muted ? VolumeX : volume === 0 ? Volume : volume < 50 ? Volume1 : Volume2
-  return <div className="system-volume"
+  return <div className="system-volume" data-state={phase}
     onPointerEnter={() => {
       if (!audio?.available) return
       hovering.current = true
       window.clearTimeout(timer.current)
-      setExpanded(true)
+      setPhase('open')
     }}
     onPointerLeave={() => {
       hovering.current = false
@@ -96,18 +108,18 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
       window.clearTimeout(timer.current)
       pressed.current = true
       keyboard.current = false
-      setExpanded(true)
+      setPhase('open')
     }}
     onFocus={() => {
       if (!audio?.available) return
       window.clearTimeout(timer.current)
       keyboard.current = !pressed.current
-      setExpanded(true)
+      setPhase('open')
     }}
     onBlur={event => {
       if (event.currentTarget.contains(event.relatedTarget)) return
       keyboard.current = false
-      if (!hovering.current && !pressed.current) setExpanded(false)
+      if (open && !hovering.current && !pressed.current) setPhase('closing')
     }}
     onKeyDown={event => {
       if (!audio?.available) return
@@ -118,13 +130,13 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
         event.stopPropagation()
         button.current?.focus()
         keyboard.current = false
-        setExpanded(false)
+        setPhase('closing')
       } else if (event.key === 'ArrowDown' && event.target === button.current) {
         event.preventDefault()
         if (open) slider.current?.focus()
         else {
           focusSlider.current = true
-          setExpanded(true)
+          setPhase('open')
         }
       }
     }}>
@@ -134,9 +146,10 @@ export function SystemVolumeControl({ locale = 'ru', audio }: { locale?: Locale;
       onClick={() => audio?.toggleMute()}>
       <Speaker size={20} aria-hidden="true" />
     </button>
-    {open && <div className="system-volume__range">
+    {audio?.available && phase !== 'closed' && <div className="system-volume__range" inert={!open} aria-hidden={!open || undefined}>
       <RangeSlider ref={slider} aria-label={title} aria-valuetext={`${volume}%`} value={volume}
-        onChange={event => audio?.setVolume(event.currentTarget.valueAsNumber)} />
+        tabIndex={open ? 0 : -1}
+        onChange={event => { if (open) audio.setVolume(event.currentTarget.valueAsNumber) }} />
       <span aria-hidden="true">{volume}%</span>
     </div>}
   </div>

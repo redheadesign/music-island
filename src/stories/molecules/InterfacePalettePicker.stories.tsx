@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent } from 'storybook/test'
+import { expect, userEvent, waitFor } from 'storybook/test'
 import { InterfacePalettePicker } from '../../features/settings/InterfacePalettePicker'
 import type { InterfacePaletteId } from '../../shared/lib/interfacePalette'
 import type { Locale } from '../../shared/lib/types'
@@ -30,7 +30,14 @@ export const Presets: StoryObj<typeof meta> = {
     const input = canvas.getByRole('textbox', { name: 'HEX' })
     await expect(input).toHaveFocus()
     await expect(custom).toHaveAttribute('aria-expanded', 'true')
-    const bounds = canvas.getByRole('dialog').getBoundingClientRect()
+    const dialog = canvas.getByRole('dialog')
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await expect(dialog.getAnimations()).toHaveLength(0)
+    } else if (CSS.supports('transition-behavior: allow-discrete') && CSS.supports('overlay: auto')) {
+      await expect(getComputedStyle(dialog).transitionProperty).toContain('overlay')
+    }
+    await waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'))
+    const bounds = dialog.getBoundingClientRect()
     await expect(bounds.left).toBeGreaterThanOrEqual(0)
     await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
     await expect(bounds.top).toBeGreaterThanOrEqual(0)
@@ -40,7 +47,10 @@ export const Presets: StoryObj<typeof meta> = {
     await userEvent.keyboard('{Enter}')
     await expect(custom).toHaveFocus()
     await expect(canvas.queryByRole('dialog')).toBeNull()
+    await expect(dialog).toHaveAttribute('inert')
     await userEvent.click(custom)
+    await expect(canvas.getByRole('dialog')).toBe(dialog)
+    await expect(dialog).not.toHaveAttribute('inert')
     await expect(canvas.getByRole('textbox', { name: 'HEX' })).toHaveValue('#D932AA')
     await userEvent.click(ocean)
     await expect(ocean).toBeChecked()
@@ -53,5 +63,6 @@ export const Presets: StoryObj<typeof meta> = {
     await userEvent.keyboard('{Escape}')
     await expect(custom).toHaveFocus()
     await expect(canvas.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(getComputedStyle(dialog).display).toBe('none'))
   },
 }

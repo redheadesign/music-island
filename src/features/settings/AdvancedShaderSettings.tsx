@@ -73,14 +73,15 @@ function ShaderGroup({ group, locale, values, overrides, onChange }: {
   overrides: Partial<Record<Key | ColorKey, number | string | null>>
   onChange: (patch: Partial<Record<Key | ColorKey, number | string | null>>) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const id = useId()
   const lang = locale === 'ru' ? 0 : 1
   const color = group.color
   const keys = color ? [...group.fields, color] : group.fields
   const changed = keys.some(key => Object.hasOwn(overrides, key))
-  return <SettingsDisclosure title={group.title[lang]} summary={changed ? (lang ? 'Custom' : 'Свои значения') : undefined} onOpenChange={setOpen}>
-    {open && <div className="glass-editor__fields">
+  return <SettingsDisclosure title={group.title[lang]} summary={changed ? (lang ? 'Custom' : 'Свои значения') : undefined}
+    onOpenChange={open => { if (open) setMounted(true) }}>
+    {mounted && <div className="glass-editor__fields">
       {group.fields.map(field => {
         const [min, max, step] = dials[field]
         const value = Number(values[field])

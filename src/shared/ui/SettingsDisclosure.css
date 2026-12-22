@@ -26,10 +26,29 @@
 .settings-disclosure[open] > summary .settings-disclosure__chevron { transform: rotate(180deg); }
 .settings-disclosure__body { padding-block: var(--space-2) var(--space-3); }
 
+/* Keep native disclosure behavior on WebViews without intrinsic sizing transitions. */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords)
+  and (transition-behavior: allow-discrete) and (interactivity: inert) {
+  .settings-disclosure::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow-y: clip;
+    opacity: 0;
+    transition:
+      block-size var(--motion-normal) var(--ease-standard),
+      opacity var(--motion-fast) ease-out,
+      content-visibility var(--motion-normal) allow-discrete;
+  }
+  .settings-disclosure[open]::details-content { block-size: auto; opacity: 1; }
+  .settings-disclosure:not([open]) > .settings-disclosure__body { interactivity: inert; }
+}
+
 @media (hover: hover) {
   .settings-disclosure > summary:hover { background: var(--surface-hover); }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-disclosure__chevron { transition: none; }
+  .settings-disclosure::details-content { transition: none; }
 }
-[data-reduced-motion='true'] .settings-disclosure__chevron { transition: none; }
+:is(.reduced-motion, [data-reduced-motion='true']) .settings-disclosure__chevron { transition: none; }
+:is(.reduced-motion, [data-reduced-motion='true']) .settings-disclosure::details-content { transition: none; }

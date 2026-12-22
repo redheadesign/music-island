@@ -57,6 +57,79 @@ fn a_busy_capture_retains_only_the_presented_silhouettes_still_in_place() {
 }
 
 #[test]
+fn a_height_change_invalidates_pixels_even_if_the_output_texture_still_fits() {
+    let mut plates = surfaces();
+    let layout = |regions: &[BackdropRegion]| {
+        LensScene::from_regions(regions, 1.5, 0.6, settings()).unwrap()
+    };
+    let original = layout(&plates);
+    let output = LensLayout::capture_band(400., 320., 1.5, 0.6);
+    for delta in [0.125, 12., 48.] {
+        plates[0].height = 30. + delta;
+        plates[1].top = 42. + delta;
+        let next = layout(&plates);
+        assert!(output.contains(next.bounds));
+        assert!(!next.retains(&original.surfaces));
+        assert!(!original.retains(&next.surfaces));
+    }
+}
+
+#[test]
+fn a_cached_crop_must_include_the_filter_margin_except_at_the_monitor_edge() {
+    let mut plates = surfaces();
+    plates[1].frost = Some(1.);
+    plates[1].dispersion = Some(1.);
+    let scene = LensScene::from_regions(&plates, 2., 0.6, settings()).unwrap();
+    let client = POINT::default();
+    let monitor = SizeInt32 { Width: 1920, Height: 1080 };
+    let mut crop = RECT { left: 0, top: 0, right: 320, bottom: 190 };
+    // Widget bottom = 132 px, margin = 3 * 16 + 10 + 1 px.
+    let subset = scene.inside_crop(client, crop, monitor, None).unwrap();
+    assert_eq!(subset.surfaces.len(), 1);
+    crop.bottom += 1;
+    assert_eq!(scene.inside_crop(client, crop, monitor, None).unwrap(), scene);
+    crop.bottom = 149;
+    let edge = SizeInt32 { Height: crop.bottom, ..monitor };
+    assert_eq!(scene.inside_crop(client, crop, edge, None).unwrap(), scene);
+}
+
+#[test]
+fn opening_and_closing_the_volume_row_reserves_one_crop_until_the_stack_settles() {
+    let start = Instant::now();
+    let monitor = SizeInt32 { Width: 3840, Height: 2160 };
+    let client = POINT { x: 100, y: 0 };
+    for scale in [1., 1.25, 1.5, 2.] {
+        let stack = |extra: f64| {
+            let mut plates = surfaces();
+            plates[0].height += extra;
+            plates[1].top += extra;
+            LensScene::from_regions(&plates, scale, 0.6, settings()).unwrap().bounds
+        };
+        let mut previous = stack(0.);
+        let mut hold = None;
+        let mut first_crop = None;
+        let output = output_bounds(None, previous, previous);
+        for i in 1..=96 {
+            let next = stack(f64::from(48 - (48_i32 - i).abs()));
+            let now = start + Duration::from_millis(i as u64 * 8);
+            hold = reserve_crop(hold, previous, next, now);
+            let (crop, origin) = next.capture_geometry(active_crop(hold, now), client, monitor).unwrap();
+            assert_eq!(crop, *first_crop.get_or_insert(crop));
+            assert!(output.contains(next));
+            assert_eq!(origin, next.origin_in_crop(client, crop));
+            previous = next;
+        }
+        let end = start + Duration::from_millis(96 * 8);
+        // A fading widget cannot keep the enlarged crop alive indefinitely.
+        hold = reserve_crop(hold, previous, LensLayout { opacity: 0.5, ..previous }, end + Duration::from_millis(80));
+        let settled = active_crop(hold, end + REVEAL_CROP_HOLD);
+        assert!(settled.is_none());
+        let (tight, _) = previous.capture_geometry(settled, client, monitor).unwrap();
+        assert!(tight.bottom < first_crop.unwrap().bottom);
+    }
+}
+
+#[test]
 fn opening_reuses_the_output_and_samples_the_same_desktop_pixel_as_widgets_mount() -> Result<()> {
     let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
     let gpu = LensDevice::from_device(device, context)?;

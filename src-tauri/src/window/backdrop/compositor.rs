@@ -36,8 +36,37 @@ pub(super) use desktop_lens::{LensLayout, LensScene, LENS_FRAME, LENS_PRESENT_TI
 
 pub(super) const LENS_HANDOFF_TIMER: usize = 0x4d49_4c48;
 const HANDOFF_DURATION: Duration = Duration::from_millis(90);
+const RESIZE_SETTLE: Duration = Duration::from_millis(48);
 const FIRST_FRAME_BUDGET: Duration = Duration::from_millis(120);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
+
+// Only a forced return to DWM arms this delay. Successful live resizes and
+// the first presentation never wait for the end of a CSS transition.
+#[derive(Default)]
+struct LensRecovery {
+    last_change: Option<Instant>,
+}
+
+impl LensRecovery {
+    fn fallback(&mut self, now: Instant) {
+        self.last_change = Some(now);
+    }
+
+    fn moved(&mut self, now: Instant) {
+        if self.last_change.is_some() {
+            self.last_change = Some(now);
+        }
+    }
+
+    fn settling(&self, now: Instant, bounds: LensLayout) -> bool {
+        !bounds.snapshot && !bounds.reduced_motion
+            && self.last_change.is_some_and(|last| now.duration_since(last) < RESIZE_SETTLE)
+    }
+
+    fn presented(&mut self, bounds: LensLayout) -> bool {
+        self.last_change.take().is_some() && !bounds.snapshot && !bounds.reduced_motion
+    }
+}
 
 /// One visual tree behind the HWND's child WebView2. HostBackdropBrush samples
 /// the desktop inside DWM, and the app has no access to those source pixels.
@@ -53,6 +82,7 @@ pub(super) struct HostBackdrop {
     pending_layout: Option<Arc<LensScene>>,
     wait_started: Option<Instant>,
     blend_started: Option<Instant>,
+    recovery: LensRecovery,
     handoff_timer: bool,
     capture_band: Option<LensLayout>,
     lens_device: Option<LensDevice>,
@@ -147,6 +177,7 @@ impl HostBackdrop {
                 pending_layout: None,
                 wait_started: None,
                 blend_started: None,
+                recovery: LensRecovery::default(),
                 handoff_timer: false,
                 capture_band: None,
                 lens_device: None,
@@ -197,6 +228,7 @@ impl HostBackdrop {
         self.pending_layout = None;
         self.wait_started = None;
         self.blend_started = None;
+        self.recovery = LensRecovery::default();
         self.lens = None;
         let _ = self.restore_system_regions();
     }
@@ -214,6 +246,11 @@ impl HostBackdrop {
     pub(super) fn configure_lens(&mut self, scene: Arc<LensScene>) {
         if self.opening == LensOpening::System || self.device_unavailable {
             return;
+        }
+        if self.pending_layout.as_ref().is_some_and(|previous| {
+            scene.surfaces.len() != previous.surfaces.len() || !scene.retains(&previous.surfaces)
+        }) {
+            self.recovery.moved(Instant::now());
         }
         self.pending_layout = Some(scene);
         self.update_handoff();
@@ -243,6 +280,13 @@ impl HostBackdrop {
                 self.stop_lens();
                 return Ok(false);
             }
+            // The old visual is already hidden. Let DWM track the latest
+            // silhouette until motion stops, without spinning or blocking.
+            if self.recovery.settling(Instant::now(), scene.bounds)
+                && self.wait_started.is_some_and(|start| start.elapsed() < CAPTURE_TIMEOUT)
+            {
+                return Ok(true);
+            }
             self.poll_preparation()?;
             let ready = match self.lens.as_mut() {
                 Some(lens) => lens.configure(&scene)?,
@@ -254,12 +298,14 @@ impl HostBackdrop {
                 let was_waiting = self.wait_started.take().is_some();
                 self.capture_band = None;
                 let first = self.opening.presented(true);
-                if was_waiting && first && !scene.bounds.reduced_motion {
+                let recovering = self.recovery.presented(scene.bounds);
+                if recovering || (was_waiting && first && !scene.bounds.reduced_motion) {
                     self.blend_started = Some(Instant::now());
                 }
-                if !self.lens_regions.iter().map(|(i, _)| i).eq(covered.iter().map(|(i, _)| i)) {
-                    self.restore_system_regions()?;
-                }
+                // Adding a widget must not briefly re-enable the host behind
+                // the player. Restore only surfaces no longer covered.
+                self.lens_regions.retain(|(old, _)| !covered.iter().any(|(new, _)| old == new));
+                self.restore_system_regions()?;
                 self.lens_regions = covered;
                 if self.lens_regions.is_empty() { self.blend_started = None; }
             } else if self.wait_started.get_or_insert_with(Instant::now).elapsed() >= CAPTURE_TIMEOUT {
@@ -270,7 +316,12 @@ impl HostBackdrop {
             } else if !keep_presented && !self.lens_regions.is_empty() {
                 // Never leave stale silhouettes in the gaps while a moved or resized
                 // layout waits for the next desktop crop.
-                if let Some(lens) = &mut self.lens { lens.hide()?; }
+                if let Some(lens) = &mut self.lens {
+                    lens.hide()?;
+                    lens.set_mix(0.)?;
+                }
+                self.blend_started = None;
+                self.recovery.fallback(Instant::now());
                 self.restore_system_regions()?;
             }
         }
@@ -492,10 +543,12 @@ impl Surface {
             (p.width, p.height, p.radii) != (region.width, region.height, region.radii)
         });
         let frost_changed = previous.is_none_or(|p| p.blur_radius != region.blur_radius);
+        let tile_count = self.tiles.len();
         if resized {
             self.fit(compositor, brush, region)?;
         }
-        if resized || frost_changed {
+        // fit keeps the sprites and their brushes when only the size changes.
+        if self.tiles.len() != tile_count || frost_changed {
             self.apply_frost(brush, factory, region.blur_radius)?;
         }
         self.previous = Some(region.clone());

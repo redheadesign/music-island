@@ -3,7 +3,9 @@
 ## 3.4.3 — 2026-12-22
 
 - Player controls and the floating Settings, Pin and Dictation buttons use plain icons in Classic and Glass. The desktop lens skips the individual floating buttons.
-- Hover over the speaker or focus it to see the system volume slider and percentage below the player controls.
+- Hover over the speaker or focus it to reveal the system volume slider and percentage. The player expands smoothly and the widgets below it follow the lower edge.
+- Smoothed the island, widget, color picker and settings transitions. Reduced motion skips the animations.
+- Reduced Glass flicker during resizing by reusing the captured desktop area and smoothing recovery from busy GPU frames.
 - The progress bar and active playback controls follow the cover art. The island palette supplies the colors while artwork is loading or has no usable color. The custom color picker opens on click.
 - Fixed missing waves in the floating Glass recorder and empty width and scale labels in the layout editor.
 

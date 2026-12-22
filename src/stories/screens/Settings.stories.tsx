@@ -119,6 +119,17 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+function waitForDisclosure(element: HTMLElement, open: boolean) {
+  const details = element.closest('details')!
+  const summary = details.querySelector('summary')!
+  const body = details.querySelector<HTMLElement>('.settings-disclosure__body')!
+  return waitFor(() => {
+    expect(details.open).toBe(open)
+    const height = summary.offsetHeight + (open ? body.offsetHeight : 0)
+    expect(Math.abs(details.clientHeight - height)).toBeLessThanOrEqual(1)
+  })
+}
+
 const rereadProfile = fn()
 export const UnreadableProfile: Story = {
   name: 'Ошибка чтения файла настроек',
@@ -190,6 +201,7 @@ export const AdvancedSurfaceEditor: Story = {
     await userEvent.click(reset)
     await expect(reset).toBeDisabled()
     await expect(editor.queryByText('Кнопки капсулы')).toBeNull()
+    await waitForDisclosure(reopened, true)
     reopened.scrollIntoView({ block: 'center' })
   },
 }
@@ -204,6 +216,7 @@ export const DesktopGlassEffect: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Внешний вид' }))
     await userEvent.click(await canvas.findByText('Корпус островка'))
     const effect = await canvas.findByRole('button', { name: 'Эффект стекла' })
+    await waitForDisclosure(effect, true)
     const select = async (name: string) => {
       await userEvent.click(effect)
       await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('option', { name }))
@@ -312,6 +325,7 @@ export const GlassMaterialTuning: Story = {
     const disclosure = () => canvas.getByText('Параметры стекла').closest('summary')!
     await expect(disclosure()).toHaveTextContent('По умолчанию')
     await userEvent.click(disclosure())
+    await waitForDisclosure(disclosure(), true)
     const controls = within(canvas.getByRole('group', { name: 'Параметры стекла' }))
     const preview = canvasElement.querySelector<HTMLElement>('.island-preview .island-root')!
     const transparency = controls.getByRole('slider', { name: 'Прозрачность' })
@@ -351,12 +365,14 @@ export const GlassMaterialTuning: Story = {
     })
     await expect(disclosure()).toHaveTextContent('Свои значения')
     await userEvent.click(disclosure())
+    await waitForDisclosure(disclosure(), false)
     await expect(transparency).not.toBeVisible()
     await userEvent.click(canvas.getByRole('radio', { name: 'Классическая' }))
     await expect(canvas.queryByText('Параметры стекла')).toBeNull()
     await userEvent.click(canvas.getByRole('radio', { name: 'Стекло' }))
     await expect(disclosure()).toHaveTextContent('Свои значения')
     await userEvent.click(disclosure())
+    await waitForDisclosure(disclosure(), true)
     await expect(canvas.getByRole('slider', { name: 'Прозрачность' })).toHaveValue('82')
     await userEvent.click(canvas.getByRole('button', { name: 'Сбросить параметры стекла' }))
     await expect(disclosure()).toHaveTextContent('По умолчанию')
@@ -447,7 +463,7 @@ export const ThemeSwitch: Story = {
     await expect(ocean).toBe(grove)
     await expect(canvas.queryByRole('dialog', { name: 'Свой цвет' })).toBeNull()
     await userEvent.click(custom)
-    await expect(canvas.getByRole('dialog', { name: 'Свой цвет' })).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Свой цвет' })).toBeVisible())
     await fireEvent.change(canvas.getByRole('textbox', { name: 'HEX' }), { target: { value: '#d932aa' } })
     await waitFor(() => expect(island()).toHaveStyle({ '--accent': '#d932aa' }))
     await expect(fill()).toBe(ocean)

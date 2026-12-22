@@ -587,6 +587,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
 
   // Visibility never depends on an exit callback from a removed/re-entered tree.
   // The opening deadline also recovers a rejected or stalled native bounds request.
+  // Keep the closing tree alive for the --motion-normal fade.
   useEffect(() => {
     if (transition.phase !== 'closing' && transition.phase !== 'opening') return
     const generation = transition.generation
@@ -597,7 +598,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       stripArmedRef.current = true
       setMode(media?.hasSession ? 'compact' : 'no-session')
       setWindowPhase('collapsed', generation)
-    }, transition.phase === 'opening' ? 1500 : reducedMotion ? 0 : 140)
+    }, transition.phase === 'opening' ? 1500 : reducedMotion ? 0 : 200)
     return () => window.clearTimeout(timer)
   }, [transition, reducedMotion, media?.hasSession, setMode, setWindowPhase])
 

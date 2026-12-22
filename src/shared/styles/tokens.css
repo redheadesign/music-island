@@ -96,6 +96,7 @@
   --motion-distance-small: var(--space-1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-reveal: cubic-bezier(.28, 0, .24, 1);
   --drop-zone-ready: color-mix(in srgb, var(--accent, #f76100) 12%, transparent);
   --drag-indicator: var(--accent, #f76100);
   --drop-zone-active: color-mix(in srgb, var(--accent, #f76100) 24%, transparent);
@@ -158,6 +159,10 @@
   --motion-fast: 0ms;
   --motion-normal: 0ms;
   --motion-slow: 0ms;
+}
+
+:where(:root, .reduced-motion, [data-reduced-motion='true']) {
+  --motion-reveal: calc(var(--motion-unit) * 14);
 }
 
 /* Resolve these roles again at the palette scope, including island previews. */

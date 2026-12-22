@@ -83,13 +83,16 @@ export function AccentColorPicker({ value, onChange, label, selected = true, onS
     const place = () => {
       const anchor = button.getBoundingClientRect()
       const row = button.closest('.appearance-choices__options')?.getBoundingClientRect() ?? anchor
-      const { width, height } = panel.getBoundingClientRect()
+      // Measure unscaled geometry even halfway through a reversed transition.
+      const { offsetWidth: width, offsetHeight: height } = panel
       const inset = 12, gap = 6
       const below = window.innerHeight - row.bottom
-      const top = below >= height + gap + inset || below >= row.top
-        ? row.bottom + gap : row.top - height - gap
+      const opensBelow = below >= height + gap + inset || below >= row.top
+      const top = opensBelow ? row.bottom + gap : row.top - height - gap
+      const left = clamp(anchor.left, inset, document.documentElement.clientWidth - width - inset)
       panel.style.top = `${clamp(top, inset, window.innerHeight - height - inset)}px`
-      panel.style.left = `${clamp(anchor.left, inset, document.documentElement.clientWidth - width - inset)}px`
+      panel.style.left = `${left}px`
+      panel.style.transformOrigin = `${clamp(anchor.left + anchor.width / 2 - left, 0, width)}px ${opensBelow ? 'top' : 'bottom'}`
     }
     const dismissOutside = (event: Event) => {
       const target = event.target as Node
@@ -137,7 +140,7 @@ export function AccentColorPicker({ value, onChange, label, selected = true, onS
 
   return <>
     <button className="appearance-choices__face" type="button" ref={trigger}
-      aria-pressed={selected} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popupId : undefined}
+      aria-pressed={selected} aria-haspopup="dialog" aria-expanded={open} aria-controls={popupId}
       onClick={() => {
         if (open) return close(true)
         if (!selected) onSelect?.()
@@ -146,7 +149,8 @@ export function AccentColorPicker({ value, onChange, label, selected = true, onS
       <span className="appearance-choices__swatch" aria-hidden="true" style={{ background: current }} />
       {label}
     </button>
-    {open && <div ref={popup} id={popupId} popover="manual" className="accent-picker" role="dialog" aria-label={label}>
+    <div ref={popup} id={popupId} popover="manual" className="accent-picker" role="dialog" aria-label={label}
+      inert={!open} aria-hidden={!open || undefined}>
       <div className="accent-picker__pads" aria-hidden="true">
         <div className="accent-picker__sv" style={{ backgroundColor: hsvToHex({ h: hsv.h, s: 1, v: 1 }) }}
           onPointerDown={updatePad} onPointerMove={updatePad}>
@@ -182,6 +186,6 @@ export function AccentColorPicker({ value, onChange, label, selected = true, onS
           <Button size="compact" variant="primary" onClick={() => close(true)}>OK</Button>
         </div>
       </div>
-    </div>}
+    </div>
   </>
 }

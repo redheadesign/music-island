@@ -172,14 +172,14 @@ export const SystemVolume: Story = {
     const [muted, setMuted] = useState(false)
     const locale = globals.locale === 'en' ? 'en' : 'ru'
     const layout = args.layout ?? normalizeIslandLayout({ version: 4, zones: { player: ['transport', 'progress', 'volume'] } })
-    return <div className="island-root" data-interface-theme={globals.interfaceTheme ?? 'glass'}>
+    return <div className={args.reducedMotion ? 'island-root reduced-motion' : 'island-root'} data-interface-theme={globals.interfaceTheme ?? 'glass'}>
       <div className="island-card island-surface" style={{ width: '100%' }}>
         <MusicModule {...args} locale={locale} layout={layout} systemVolume={<SystemVolumeControl locale={locale}
           audio={{ volume, muted, available: true, setVolume, toggleMute: () => setMuted(value => !value) }} />} />
       </div>
     </div>
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const button = canvas.getByRole('button', { name: /Mute system sound|Выключить системный звук/i })
     const name = /System volume|Системная громкость/i
@@ -189,6 +189,11 @@ export const SystemVolume: Story = {
     const seek = track.getBoundingClientRect()
     await userEvent.hover(button)
     const slider = await canvas.findByRole('slider', { name })
+    const range = slider.parentElement!
+    if (args.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await expect(getComputedStyle(range).transitionDuration).toBe('0s')
+    }
+    await waitFor(() => expect(range.getAnimations().length).toBe(0))
     const bounds = canvasElement.querySelector('.music-module')!.getBoundingClientRect()
     const rect = slider.getBoundingClientRect()
     await expect(button.getBoundingClientRect().left).toBeCloseTo(start.left)
@@ -209,12 +214,13 @@ export const SystemVolume: Story = {
     await expect(slider).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(button).toHaveFocus()
-    await expect(slider).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('slider', { name })).toBeNull()
     await userEvent.unhover(button)
     await userEvent.keyboard('{ArrowDown}')
     await expect(canvas.getByRole('slider', { name })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     button.blur()
+    await waitFor(() => expect(canvasElement.querySelector('.system-volume__range')).toBeNull())
   },
 }
 export const LowerRowVolume: Story = {
@@ -228,6 +234,10 @@ export const UpperRowVolume: Story = {
   globals: { interfaceTheme: 'classic' },
   parameters: { workshop: { width: 400 } },
   args: { layout: normalizeIslandLayout({ version: 4, zones: { player: ['previous', 'artwork', 'next', 'volume'], playerLower: ['dislike', 'progress', 'like'] } }) },
+}
+export const ReducedMotionVolume: Story = {
+  ...SystemVolume, name: 'Громкость · без анимации',
+  args: { reducedMotion: true },
 }
 export const Playing: Story = { name: 'Воспроизведение' }
 export const Paused: Story = {

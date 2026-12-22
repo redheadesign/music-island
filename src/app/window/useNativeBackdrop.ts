@@ -27,7 +27,12 @@ export function measureNativeBackdropRegion(surface: HTMLElement, root: HTMLElem
   const blurRadius = parseFloat(style.getPropertyValue('--glass-region-blur'))
   const bend = parseFloat(style.getPropertyValue('--glass-region-bend'))
   const dispersion = parseFloat(style.getPropertyValue('--glass-region-dispersion'))
-  const scale = Math.min(rect.width / Math.max(surface.offsetWidth, 1), rect.height / Math.max(surface.offsetHeight, 1))
+  // offsetHeight rounds each intermediate row height to a whole CSS pixel.
+  // Use the fractional layout box so that only a real transform scales the rim.
+  const borderBox = style.boxSizing === 'border-box'
+  const width = borderBox && style.width.endsWith('px') ? parseFloat(style.width) : surface.offsetWidth
+  const height = borderBox && style.height.endsWith('px') ? parseFloat(style.height) : surface.offsetHeight
+  const scale = Math.min(rect.width / Math.max(width, 1), rect.height / Math.max(height, 1))
   const radius = (value: string) => {
     const parsed = Number.parseFloat(value) || 0
     return value.includes('%') ? Math.min(rect.width, rect.height) * parsed / 100 : parsed * scale
@@ -79,7 +84,12 @@ export function useNativeBackdrop(root: RefObject<HTMLElement | null>, enabled: 
     const ancestors = new Set<Element>()
     const transitions = new Map<Element, Set<string>>()
     const policy = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
-    const resize = new ResizeObserver(() => refresh())
+    // ResizeObserver runs after layout, before paint. Waiting for the next RAF
+    // here makes the Windows mask trail an expanding row by a whole frame.
+    const resize = new ResizeObserver(() => {
+      if (animation) cancelAnimationFrame(animation)
+      publish()
+    })
     const available = () => enabled && !document.hidden && !policy.matches && !unsupported
     const measuring = () => available() && (frostAmount.current > 0 || Boolean(individualFrost.current || lens.current))
     const frame = (capture: boolean): NativeBackdropFrame => {
@@ -175,8 +185,8 @@ export function useNativeBackdrop(root: RefObject<HTMLElement | null>, enabled: 
       ancestors.clear()
       surfaces = found
       if (measuring()) {
-        resize.observe(node)
-        for (const surface of surfaces) resize.observe(surface)
+        resize.observe(node, { box: 'border-box' })
+        for (const surface of surfaces) resize.observe(surface, { box: 'border-box' })
         for (const element of path) {
           ancestors.add(element)
           layout.observe(element, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-state', 'data-phase', 'data-expanded', 'data-audio-progress', 'data-recording-control', 'data-island-arrangement'] })

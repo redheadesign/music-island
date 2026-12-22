@@ -140,7 +140,7 @@ function SurfaceEditor({ surface, base, theme, locale, saved = {}, onChange, chi
   onChange: (next?: SurfaceOverrides) => void
   children?: React.ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const id = useId()
   const ru = locale === 'ru'
   const title = surfaceNames[surface][locale]
@@ -151,9 +151,9 @@ function SurfaceEditor({ surface, base, theme, locale, saved = {}, onChange, chi
     delete next[field]
     onChange(next)
   }
-  return <SettingsDisclosure title={title}
-    summary={custom ? (ru ? 'Свои значения' : 'Custom') : undefined} onOpenChange={setOpen}>
-    {open && <div className="glass-editor__fields" role="group" aria-label={title}>
+  return <SettingsDisclosure title={title} summary={custom ? (ru ? 'Свои значения' : 'Custom') : undefined}
+    onOpenChange={open => { if (open) setMounted(true) }}>
+    {mounted && <div className="glass-editor__fields" role="group" aria-label={title}>
       {children}
       {GLASS_SURFACE_FIELDS[surface].map(field => {
         const inputId = id + field
