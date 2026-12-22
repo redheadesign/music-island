@@ -759,7 +759,8 @@ impl DesktopLens {
         // can stay on DWM indefinitely, even after fresh frames arrive.
         let scene = if renderer.frozen
             || output.is_some_and(|output| !output.contains(scene.bounds))
-            || renderer.preparing && renderer.cached_origin(scene.bounds, &scene.surfaces)?.is_none()
+            || (renderer.preparing
+                && renderer.cached_origin(scene.bounds, &scene.surfaces)?.is_none())
         {
             let crop = renderer.source.as_ref().ok_or(E_FAIL)?.crop;
             let client = renderer.client_origin()?;
@@ -1173,7 +1174,9 @@ fn output_bounds(current: Option<LensLayout>, warm_band: LensLayout, scene: Lens
     // Reserve room for widgets from the existing warm band. A transparent
     // output margin is cheap and keeps the front buffer alive across reveals.
     // Desktop capture and blur still use the tight scene after the reveal.
-    let reserved = scene.with_row_reserve().union(current.unwrap_or(warm_band));
+    let reserved = scene
+        .with_row_reserve()
+        .union(current.unwrap_or_else(|| warm_band.with_row_reserve()));
     if validate_size(reserved).is_ok() {
         reserved
     } else {

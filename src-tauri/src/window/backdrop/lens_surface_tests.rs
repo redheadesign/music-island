@@ -121,12 +121,31 @@ fn opening_and_closing_the_volume_row_reserves_one_crop_until_the_stack_settles(
         }
         let end = start + Duration::from_millis(96 * 8);
         // A fading widget cannot keep the enlarged crop alive indefinitely.
-        hold = reserve_crop(hold, previous, LensLayout { opacity: 0.5, ..previous }, end + Duration::from_millis(80));
+        hold = reserve_crop(
+            hold,
+            previous,
+            LensLayout { opacity: 0.5, ..previous },
+            end + Duration::from_millis(80),
+        );
         let settled = active_crop(hold, end + REVEAL_CROP_HOLD);
         assert!(settled.is_none());
         let (tight, _) = previous.capture_geometry(settled, client, monitor).unwrap();
         assert!(tight.bottom < first_crop.unwrap().bottom);
     }
+}
+
+#[test]
+fn a_late_widget_can_move_beyond_the_warm_band_without_resizing_the_output() {
+    let mut plates = surfaces();
+    let warm = LensLayout::capture_band(400., 320., 1.5, 0.6);
+    let body = LensScene::from_regions(&plates[..1], 1.5, 0.6, settings()).unwrap();
+    let output = output_bounds(None, warm, body.bounds);
+    plates[1].top = 320. - plates[1].height + ROW_RESERVE;
+    let expanded = LensScene::from_regions(&plates, 1.5, 0.6, settings()).unwrap();
+    assert!(!warm.contains(expanded.bounds));
+    assert!(output.contains(expanded.bounds));
+    assert_eq!(output_bounds(Some(output), body.bounds, expanded.bounds), output);
+    assert_eq!(LensLayout::capture_band(400., 320., 4., 0.6).with_row_reserve().height, 1024);
 }
 
 #[test]
@@ -150,6 +169,39 @@ fn opening_reuses_the_output_and_samples_the_same_desktop_pixel_as_widgets_mount
         let reserved = render_coordinates_in(&gpu, scene.clone(), origin, placement, crop)?;
         assert_eq!(reserved[y * placement.width as usize + x], tight[15 * scene.bounds.width as usize + 30]);
         output = Some(placement);
+    }
+    Ok(())
+}
+
+#[test]
+fn animated_height_preserves_the_desktop_and_the_transparent_widget_gap() -> Result<()> {
+    let (device, context) = gpu_device(D3D_DRIVER_TYPE_WARP)?;
+    let gpu = LensDevice::from_device(device, context)?;
+    let client = POINT { x: 8, y: 0 };
+    let monitor = SizeInt32 { Width: 512, Height: 384 };
+    for scale in [1., 1.25, 1.5, 2.] {
+        let warm = LensLayout::capture_band(120., 104., scale, 0.);
+        let output = warm.with_row_reserve();
+        for extra in [0., 3.25, 21.5, 40., 27.75, 4.5, 0.] {
+            let mut plates = surfaces();
+            plates[0].height += extra;
+            plates[1].top += extra;
+            let x = (38. * scale) as i32;
+            let gap = ((plates[0].height + 6.) * scale) as i32;
+            let at = |y: i32| (y * output.width as i32 + x) as usize;
+            for bend in [0., 0.65] {
+                let lens = DesktopLensSettings { bend, dispersion: bend, ..settings() };
+                let scene = LensScene::from_regions(&plates, scale, 0., lens).unwrap();
+                let (crop, origin) = scene.bounds.capture_geometry(Some(output), client, monitor)?;
+                let pixels = render_coordinates_in(&gpu, scene, origin, output, crop)?;
+                assert_eq!(pixels[at(gap)], [0; 4], "gap at {scale}x, row {extra}");
+                assert_eq!(pixels[at(gap + (18. * scale) as i32)][3], 255);
+                let y = (12. * scale) as i32;
+                if bend == 0. {
+                    assert_eq!(pixels[at(y)], [((client.x + x) * 2) as u8, y as u8, 17, 255]);
+                }
+            }
+        }
     }
     Ok(())
 }
