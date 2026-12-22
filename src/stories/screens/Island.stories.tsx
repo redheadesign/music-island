@@ -96,7 +96,8 @@ function IslandPreview({
   })
   const controls = allControls ? withIslandLayout(config,
     (['seekBack', 'seekForward', 'volume', 'shuffle', 'repeat', 'microphone'] as const).reduce(
-      (layout, control) => moveIslandElement(layout, control, zoneForIslandElement(control)), getIslandLayout(config))) : config
+      (layout, control) => moveIslandElement(layout, control, zoneForIslandElement(control)),
+      localServersMode ? moveIslandElement(getIslandLayout(config), 'localServers', 'bottom') : getIslandLayout(config))) : config
   const composition = factoryAppearance && claudeLimits
     ? withIslandLayout(controls, moveIslandElement(getIslandLayout(controls), 'claude', 'right'))
     : controls
@@ -638,10 +639,11 @@ export const GlassWithoutCover: StoryObj<typeof meta> = {
     await expect(fallback).toBeTruthy()
     await expect(hue()).toBe(fallback)
     const canvas = within(canvasElement)
-    await fireEvent.click(canvas.getByRole('button', { name: 'Next' }))
+    // The animation layer mounts before the opening handshake enables input.
+    await fireEvent.click(await canvas.findByRole('button', { name: /^(Next|Следующий трек)$/ }))
     await waitFor(() => expect(root).toHaveAttribute('data-cover-art', 'true'))
     await expect(hue()).toBe(root.style.getPropertyValue('--artwork-progress-color').trim())
-    await fireEvent.click(canvas.getByRole('button', { name: 'Previous' }))
+    await fireEvent.click(await canvas.findByRole('button', { name: /^(Previous|Предыдущий трек)$/ }))
     await waitFor(() => expect(root).not.toHaveAttribute('data-cover-art'))
     await expect(hue()).toBe(fallback)
   },
