@@ -6,7 +6,9 @@ The island material also applies to the floating dictation capsule. Both preview
 
 ## Glass
 
-The floating controls use one frosted surface behind the content. Artwork, text and buttons are drawn above it. This follows Apple's regular material for controls over unpredictable backgrounds. Smaller controls use local highlights and fills to keep labels, keyboard focus and playback state legible. [Materials](https://developer.apple.com/design/human-interface-guidelines/materials) · [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/)
+Player buttons and floating actions draw icons directly over the player, artwork or desktop. The icon responds to hover, press and selection. Its full click area and keyboard focus ring remain. Forced colors can supply a system background for floating actions. The volume range has its own fixed slot next to the mute button in either player row.
+
+Island color combines the six preset pairs and the saved custom accent. Both player themes use contrast-adjusted stops under the track title. With colorful artwork the fill mixes 80% of the selected colors and 20% of the cover. The collapsed indicator uses the selected colors directly. A preset leaves the custom color available for later use.
 
 The player uses a bundled high-resolution rim derived from Glisse. Desktop frost is rendered once by Windows. Browser previews use a precomputed displacement map. The compact recorder uses a smooth stroke that follows its silhouette at fractional display scales. [Glisse source](https://github.com/0kzh/glisse/tree/4922c852a6866ee9991d2f8c715bb1cfbe7aa2b9) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
@@ -22,7 +24,7 @@ Both island themes use the ASCII fox scene in the editor and other preview backg
 
 Glass draws two soft wave fronts in artwork colors. With Direct Yandex Music connected and process-audio consent enabled, bass attacks brighten both fronts and gently change their motion. In Appearance, the playback background has a bass flash brightness slider. At 0% the wave keeps its base animation with no extra light on bass hits. At 50% the added brightness is halved. The default is 100%. The response uses separate attack and release smoothing, corrected for elapsed time. [Butterchurn AudioLevels](https://github.com/jberg/butterchurn/blob/fbac2f6bab62fd9c6a50ebbeb29359c5eb05903e/src/audio/audioLevels.js#L75-L109) · [Third-party notice](../THIRD_PARTY_NOTICES.md)
 
-The player filters stale audio events when tracks change. A lost audio heartbeat triggers a retry while the island stays open. Pause fades the wave and stops capture. System reduced transparency and reduced motion are respected. The falling particles and artwork-colored seek bar are independent of the bass envelope.
+The player filters stale audio events when tracks change. A lost audio heartbeat triggers a retry while the island stays open. Pause fades the wave and stops capture. System reduced transparency and reduced motion are respected. The falling particles and seek bar are independent of the bass envelope.
 
 ## Extending the materials
 

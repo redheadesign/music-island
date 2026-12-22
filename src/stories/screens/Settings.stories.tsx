@@ -395,6 +395,10 @@ export const GlassAccessible: Story = {
 export const ThemeSwitch: Story = {
   name: 'Тема и палитра меняют только островок',
   globals: { interfaceTheme: 'classic', locale: 'ru' },
+  // Keep the test's HEX edits local. Updating the toolbar globals mid-save
+  // can recreate the Storybook args and reset the onChange spy.
+  render: (args, { globals }) => <SettingsPreview args={args} locale="ru" accent={globals.accent}
+    interfaceTheme="classic" onPreviewChange={() => {}} />,
   play: async ({ canvas, canvasElement, args }) => {
     const windowRoot = canvasElement.querySelector('.settings-window-root')!
     const sidebar = canvasElement.querySelector('.settings-navigation')!
@@ -425,6 +429,14 @@ export const ThemeSwitch: Story = {
     const fill = () => getComputedStyle(island().querySelector('.progress-fill')!).backgroundImage
     const colors = within(canvas.getByRole('group', { name: 'Цвет островка' }))
     const select = (name: string) => userEvent.click(colors.getByRole('radio', { name }))
+    const expectSaved = (interfaceTheme: string, interfacePalette: string) => waitFor(() => {
+      expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+        appearance: expect.objectContaining({ accentColor: '#d932aa' }),
+        plugins: expect.objectContaining({ settings: expect.objectContaining({
+          ui: expect.objectContaining({ interfaceTheme, interfacePalette }),
+        }) }),
+      }))
+    }, { timeout: 3000 })
     await select('Роща')
     const grove = fill()
     await expect(grove).toContain('linear-gradient')
@@ -436,6 +448,7 @@ export const ThemeSwitch: Story = {
     await fireEvent.change(canvas.getByRole('textbox', { name: 'HEX' }), { target: { value: '#d932aa' } })
     await waitFor(() => expect(island()).toHaveStyle({ '--accent': '#d932aa' }))
     await expect(fill()).not.toBe(ocean)
+    await expectSaved('glass', 'custom')
     await select('Океан')
     await expect(fill()).toBe(ocean)
     await expect(shellStyle()).toEqual(before)
@@ -448,11 +461,7 @@ export const ThemeSwitch: Story = {
     await select('Океан')
     await expect(canvas.queryByRole('switch', { name: 'Фон при воспроизведении' })).toBeNull()
     await expect(canvas.getByRole('slider', { name: 'Задержка открытия' })).toBeVisible()
-    await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      plugins: expect.objectContaining({ settings: expect.objectContaining({
-        ui: expect.objectContaining({ interfaceTheme: 'classic', interfacePalette: 'ocean' }),
-      }) }),
-    })))
+    await expectSaved('classic', 'ocean')
   },
 }
 export const PreviewReadouts: Story = { name: 'Превью · контраст ширины и масштаба', globals: { interfaceTheme: 'glass', locale: 'ru' }, play: async ({ canvasElement }) => {

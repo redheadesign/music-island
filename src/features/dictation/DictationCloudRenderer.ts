@@ -174,6 +174,10 @@ export class DictationCloudRenderer {
     const coreWidth=frame.coreWidth*dpr, coreHeight=frame.coreHeight*dpr, coreX=frame.coreX*dpr, coreY=frame.coreY*dpr
     const tuning = frame.tuning ?? DEFAULT_DICTATION_SHADER
     const { waveBrightness, lightIntensity } = tuning
+    // Glass composites the artwork directly, skipping Classic's lighting pass.
+    // Lift dim waves while preserving zero and the full high-brightness range.
+    const gain = waveBrightness / 25
+    const waveGain = frame.material === 'glass' && gain < 1 ? 1 - (1 - gain) ** 3 : gain
     const ew=Math.max(1,Math.round((frame.effectWidth ?? frame.coreWidth)*dpr*1.18)), eh=Math.max(1,Math.round(44*dpr*1.18))
     const effect=this.target(0,ew,eh)
     const working=['preparing','transcribing','processing'].includes(phase)
@@ -215,7 +219,7 @@ export class DictationCloudRenderer {
     if (waveOpacity > .001) this.draw(0,{...base,...waveDefaults,...ink,uResolved:1,uLayerOpacity:waveOpacity*.98,uEffectScale:1,
       uAmplitude:tuning.amplitude,uFreq:tuning.frequency,uThickness:tuning.thickness,
       uWavePhase:this.wavePhase,uLow:level,uMid:level*.75,uHigh:level*.45,uBrightnessLow:level,
-      uWaveCount:3,uAudioBrightnessResponse:1,uChromatic:Number(a.chromatic),uWaveBrightness:waveBrightness/25})
+      uWaveCount:3,uAudioBrightnessResponse:1,uChromatic:Number(a.chromatic),uWaveBrightness:waveGain})
     const progress: Record<string,Uniform> = {}
     for(let i=0;i<6;i++) progress['uProgress'+i]=.5+.5*Math.sin(this.dotTime*2.5-i*.52)
     if (dotsOpacity > .001) this.draw(1,{...base,...progress,uTime:this.dotTime,uDotsResolved:1,uEffectScale:2/3,uRotation:1.4,uRingRadius:.45,

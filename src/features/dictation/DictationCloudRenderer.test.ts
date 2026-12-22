@@ -86,6 +86,10 @@ it('writes live wave and dot tuning into existing programs without jumping the a
     expect(value('uThickness')).toBe(5)
     expect(value('uLightIntensity')).toBe(.72)
     expect(value('uWaveBrightness')).toBe(.8)
+    for (const [waveBrightness, gain] of [[0, 0], [9, .738], [25, 1], [100, 4]]) {
+      renderer.render({ ...wave, material: 'glass', tuning: { ...tuning, waveBrightness } })
+      expect(value('uWaveBrightness')).toBeCloseTo(gain)
+    }
     renderer.render({ ...wave, tuning: { ...tuning, speed: 2 }, instant: false })
     expect(value('uWavePhase')).toBeCloseTo(phase! * 3)
     renderer.render({ ...wave, tuning, phase: 'transcribing', material: 'glass' })
