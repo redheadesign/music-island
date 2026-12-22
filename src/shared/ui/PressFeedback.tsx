@@ -18,6 +18,7 @@ type IslandFeedbackProps = HTMLAttributes<HTMLElement> & {
   particles?: boolean
   playbackMotion?: boolean | null
   playbackWave?: boolean
+  useArtworkColors?: boolean
   ambientRef?: Ref<HTMLSpanElement>
   shaderTuning?: Partial<IslandShaderTuning>
 }
@@ -32,7 +33,7 @@ function restingWave(playing: boolean): WavePhase {
 }
 
 /** The ripple belongs to the surface, never to a moving button. */
-export function IslandFeedback({ children, className = '', glassOptic = false, opticActive = true, particles = false, playbackMotion, playbackWave = false, ambientRef, shaderTuning, ...props }: IslandFeedbackProps) {
+export function IslandFeedback({ children, className = '', glassOptic = false, opticActive = true, particles = false, playbackMotion, playbackWave = false, ambientRef, shaderTuning, useArtworkColors = false, ...props }: IslandFeedbackProps) {
   const shader = useMemo(() => normalizeIslandShader(shaderTuning), [shaderTuning])
   const surface = useRef<HTMLElement>(null)
   const layer = useRef<HTMLSpanElement>(null)
@@ -138,9 +139,9 @@ export function IslandFeedback({ children, className = '', glassOptic = false, o
               '--wave-flash-brightness': shader.bassFlashBrightness / 100,
               '--particle-speed': shader.particleSpeed, '--particle-scale': shader.particleSize,
               '--particle-distance': shader.particleFall,
-              ...(shader.waveColor && { '--island-wave-crest': `color-mix(in srgb, ${shader.waveColor} 50%, transparent)`,
+              ...(!useArtworkColors && shader.waveColor && { '--island-wave-crest': `color-mix(in srgb, ${shader.waveColor} 50%, transparent)`,
                 '--island-wave-trough': `color-mix(in srgb, ${shader.waveColor} 21%, transparent)` }),
-              ...(shader.particleColor && { '--island-particle-ink': shader.particleColor, '--island-particle-soft-ink': shader.particleColor }),
+              ...(!useArtworkColors && shader.particleColor && { '--island-particle-ink': shader.particleColor, '--island-particle-soft-ink': shader.particleColor }),
             } as CSSProperties}
             data-playback-wave={playbackWave || undefined}
             data-playback-motion={wavePlaying ? 'playing' : 'paused'}

@@ -151,19 +151,9 @@
   --player-artwork-size: 40px;
   --player-artwork-radius: var(--radius-md);
 }
-/* The range occupies a fixed slot beside its speaker, also in the editor.
-   Reserve the seek target before dividing the rest between controls. */
-.music-module .player-row:has(.system-volume) {
-  --player-volume-width: clamp(60px, 18cqi, 96px);
-}
-.music-module .player-row[data-compact]:not(.progress-row):has(.system-volume) {
-  --player-row-cap: calc((100cqi - var(--player-volume-width) + var(--player-row-gap)) / var(--player-row-neighbors) - var(--player-row-gap));
-  --player-button-size: min(32px, var(--player-row-cap));
-  --player-artwork-size: min(40px, var(--player-row-cap));
-}
 .music-module .player-row.progress-row {
   /* Leave a usable seek target when the user puts every control in one row. */
-  --player-row-cap: calc((100cqi - 56px - var(--player-volume-width, 0px)) / max(1, var(--player-row-neighbors)) - var(--player-row-gap));
+  --player-row-cap: calc((100cqi - 56px) / max(1, var(--player-row-neighbors)) - var(--player-row-gap));
   --player-progress-size: var(--advanced-track-height, var(--player-track-height));
   --player-button-size: min(
     max(22px, var(--player-row-cap)),

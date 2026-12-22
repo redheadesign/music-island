@@ -93,10 +93,10 @@ function ShaderGroup({ group, locale, values, overrides, onChange }: {
         </div>
       })}
       {color && <div className="glass-editor__row" data-color>
-        <label htmlFor={id + color}>{lang ? 'Color' : 'Цвет'}</label>
+        <label htmlFor={id + color}>{lang ? 'Color without cover' : 'Цвет без обложки'}</label>
         <label className="glass-editor__color" htmlFor={id + color}>
           <span className="glass-editor__color-swatch" style={{ backgroundColor: String(values[color] ?? 'var(--accent)') }} />
-          <span>{values[color] ?? (lang ? 'From artwork' : 'Из обложки')}</span>
+          <span>{values[color] ?? (lang ? 'Island color' : 'Цвет островка')}</span>
           <input type="color" id={id + color} value={String(values[color] ?? '#ffffff')} onChange={event => onChange({ [color]: event.currentTarget.value })} />
         </label>
         {overrides[color] && <Button size="compact" variant="ghost" onClick={() => onChange({ [color]: null })}>{lang ? 'Auto' : 'Авто'}</Button>}

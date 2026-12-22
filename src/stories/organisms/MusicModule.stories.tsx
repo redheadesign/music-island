@@ -182,31 +182,39 @@ export const SystemVolume: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const button = canvas.getByRole('button', { name: /Mute system sound|Выключить системный звук/i })
-    const slider = await canvas.findByRole('slider', { name: /System volume|Системная громкость/i })
-    const start = slider.getBoundingClientRect()
+    const name = /System volume|Системная громкость/i
+    await expect(canvas.queryByRole('slider', { name })).toBeNull()
+    const start = button.getBoundingClientRect()
+    const track = canvasElement.querySelector('.progress-track')!
+    const seek = track.getBoundingClientRect()
     await userEvent.hover(button)
+    const slider = await canvas.findByRole('slider', { name })
     const bounds = canvasElement.querySelector('.music-module')!.getBoundingClientRect()
     const rect = slider.getBoundingClientRect()
-    await expect(rect.left).toBeCloseTo(start.left)
-    await expect(rect.width).toBeGreaterThan(44)
-    await expect(getComputedStyle(slider.parentElement!).position).toBe('static')
-    await expect(getComputedStyle(slider.parentElement!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(button.getBoundingClientRect().left).toBeCloseTo(start.left)
+    await expect(track.getBoundingClientRect().width).toBeCloseTo(seek.width)
+    await expect(rect.width).toBeGreaterThan(bounds.width / 2)
     await expect(rect.left).toBeGreaterThanOrEqual(bounds.left - 1)
     await expect(rect.right).toBeLessThanOrEqual(bounds.right + 1)
-    const seek = canvasElement.querySelector('.progress-track')!.getBoundingClientRect()
-    await expect(rect.left >= seek.right || rect.right <= seek.left || rect.top >= seek.bottom || rect.bottom <= seek.top).toBe(true)
+    await expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom)
+    for (const row of canvasElement.querySelectorAll('.player-row')) {
+      await expect(rect.top).toBeGreaterThanOrEqual(row.getBoundingClientRect().bottom)
+    }
     await fireEvent.change(slider, { target: { value: '81' } })
     await expect(slider).toHaveValue('81')
+    await expect(canvas.getByText('81%')).toBeVisible()
     await userEvent.click(button)
     await expect(button).toHaveAccessibleName(/Unmute system sound|Включить системный звук/i)
     await userEvent.tab()
     await expect(slider).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(button).toHaveFocus()
+    await expect(slider).not.toBeInTheDocument()
     await userEvent.unhover(button)
-    await expect(slider).toBeVisible()
     await userEvent.keyboard('{ArrowDown}')
-    await expect(slider).toHaveFocus()
+    await expect(canvas.getByRole('slider', { name })).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    button.blur()
   },
 }
 export const LowerRowVolume: Story = {
@@ -214,6 +222,12 @@ export const LowerRowVolume: Story = {
   globals: { interfaceTheme: 'glass-light' },
   parameters: { workshop: { width: 400 } },
   args: { layout: normalizeIslandLayout({ version: 4, zones: { player: ['previous', 'artwork', 'next'], playerLower: ['volume', 'progress', 'like'] } }) },
+}
+export const UpperRowVolume: Story = {
+  ...SystemVolume, name: 'Узкий плеер · громкость в верхнем ряду',
+  globals: { interfaceTheme: 'classic' },
+  parameters: { workshop: { width: 400 } },
+  args: { layout: normalizeIslandLayout({ version: 4, zones: { player: ['previous', 'artwork', 'next', 'volume'], playerLower: ['dislike', 'progress', 'like'] } }) },
 }
 export const Playing: Story = { name: 'Воспроизведение' }
 export const Paused: Story = {

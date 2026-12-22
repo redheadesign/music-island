@@ -2,13 +2,18 @@
    its surrounding widgets and the layout editor's production samples. */
 .island-root {
   user-select: none;
-  /* The selected pair leads. Keep a little of the cover across track changes.
-     All three inputs have the same luminance ceiling for the title. */
-  --island-playback-hue: color-mix(in srgb, var(--island-progress-primary, #696b71) 80%, var(--artwork-progress-color, var(--island-progress-primary, #696b71)));
-  --island-playback-secondary: color-mix(in srgb, var(--island-progress-secondary, #696b71) 80%, var(--artwork-progress-color, var(--island-progress-secondary, #696b71)));
+  /* Use the saved pair until the current artwork supplies a usable hue. */
+  --island-progress-neutral: #696b71;
+  --island-playback-hue: var(--artwork-progress-color, var(--island-progress-primary, var(--island-progress-neutral)));
   --island-progress-start: color-mix(in srgb, var(--island-playback-hue), white var(--island-progress-white, 0%));
-  --island-progress-end: color-mix(in srgb, var(--island-playback-secondary), white var(--island-progress-white, 0%));
+  --island-progress-end: color-mix(in srgb, var(--island-progress-secondary, var(--island-playback-hue)), white var(--island-progress-white, 0%));
   --island-track-action-ink: color-mix(in oklab, var(--island-playback-hue) 59%, var(--island-widget-ink, white));
+}
+.island-root[data-cover-art='true'] {
+  /* The 3.4.2 gradient keeps the title legible even on saturated covers. */
+  --island-progress-art: color-mix(in srgb, var(--island-playback-hue) 84%, var(--island-progress-neutral));
+  --island-progress-start: color-mix(in srgb, var(--island-progress-art), white var(--island-progress-white, 0%));
+  --island-progress-end: color-mix(in srgb, var(--island-progress-start) 96%, var(--island-progress-neutral));
 }
 .island-root :is(input, textarea, [contenteditable='true']) { user-select: text; }
 
@@ -81,6 +86,7 @@
   }
 }
 .island-root button[data-island-control='glyph'][aria-pressed='true'] { color: var(--island-selected-ink, var(--island-track-action-ink)); }
+.island-root[data-cover-art='true'] button[data-island-control='glyph'],
 .island-root .reaction-button--like { --island-selected-ink: var(--island-track-action-ink); }
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
   .island-root[data-interface-theme='glass'] button.reaction-button--like[aria-pressed='false']:enabled {

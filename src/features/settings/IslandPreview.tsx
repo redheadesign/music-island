@@ -188,7 +188,7 @@ export function IslandPreview({ config, label, usage, onResize, onLocalServersRe
       {advanced.layers}
       <aside className="island-preview__satellite island-preview__satellite--left"><div className="island-preview__satellite-content" ref={leftContent}>{satellite('left')}</div></aside>
       <div ref={body} className="island-preview__body">
-        <IslandFeedback shaderTuning={getUiPrefs(config).islandShader} className="island-card island-surface" data-island-controls="nested" glassOptic={usesGlassMaterial(config)} opticActive={active && dimensions === null} particles={active && getIslandSnowEnabled(config)} playbackWave={active && playbackWave}>
+        <IslandFeedback useArtworkColors shaderTuning={getUiPrefs(config).islandShader} className="island-card island-surface" data-island-controls="nested" glassOptic={usesGlassMaterial(config)} opticActive={active && dimensions === null} particles={active && getIslandSnowEnabled(config)} playbackWave={active && playbackWave}>
           <MusicModule media={media} layout={layout} progressMs={media.positionMs} progressPercent={34} density={config.layout.density} showArtwork={config.layout.showArtwork} showTitle={config.layout.showTitle} showArtist={config.layout.showArtist} showProgress={config.layout.showProgress} showSource={config.layout.showSource} showPreviousNext={config.layout.showPreviousNext} locale={config.appearance.locale} reducedMotion onCommand={() => undefined} renderElement={renderElement} renderZone={renderZone} />
         </IslandFeedback>
         <header className="island-actions">{renderZone('actions', layout.zones.actions.map((element) => (

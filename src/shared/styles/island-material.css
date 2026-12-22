@@ -92,21 +92,21 @@
   --island-lens-hover-tint: rgb(255 255 255 / .28);
   --island-lens-pressed-tint: rgb(0 0 0 / .48);
   --island-lens-hover-sheen: var(--glass-selection-sheen);
-  --island-cover-primary: #a8a9ac;
-  --island-cover-secondary: #777a80;
+  --island-glass-ink: var(--fg-on-glass);
+}
+.island-root {
+  --island-cover-primary: var(--accent, #76a6dd);
+  --island-cover-secondary: var(--accent-soft, var(--island-cover-primary));
   --island-particle-ink: color-mix(in srgb, var(--island-cover-primary) 65%, #fff);
   --island-particle-soft-ink: color-mix(in srgb, var(--island-cover-secondary) 52%, #fff);
-  --island-glass-ink: var(--fg-on-glass);
-  --island-wave-primary: var(--accent, #76a6dd);
-  --island-wave-secondary: var(--accent-soft, var(--island-wave-primary));
+  --island-wave-primary: var(--island-cover-primary);
+  --island-wave-secondary: var(--island-cover-secondary);
 }
 .island-root[data-interface-theme='glass'] .music-module { --player-reaction-size: 46px; }
 
-.island-root[data-interface-theme='glass'][data-cover-art='true'] {
+.island-root[data-cover-art='true'] {
   --island-cover-primary: rgb(var(--artwork-primary));
   --island-cover-secondary: rgb(var(--artwork-secondary));
-  --island-wave-primary: var(--island-cover-primary);
-  --island-wave-secondary: var(--island-cover-secondary);
 }
 
 @property --island-wave-drive {
@@ -267,8 +267,8 @@
 }
 .island-root .collapsed-progress__fill {
   background: linear-gradient(90deg,
-    color-mix(in srgb, var(--accent), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)),
-    color-mix(in srgb, var(--accent-soft), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)));
+    color-mix(in srgb, var(--island-particle-soft-ink), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)),
+    color-mix(in srgb, var(--island-particle-ink), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)));
 }
 
 /* Keep the cue flush with the top edge as the existing hover pressure builds. */

@@ -12,7 +12,8 @@ const criticalStories = [
   'screens-settings--default', 'screens-settings--material-at-minimum-size', 'screens-settings--glass-playback-background', 'screens-settings--glass-material-tuning',
   'screens-settings--theme-switch', 'molecules-interfacepalettepicker--presets',
   'screens-settings--preview-readouts', 'screens-settings--preview-readouts-narrow',
-  'organisms-musicmodule--lower-row-volume', 'molecules-dictationoverlay--glass-wave-accents',
+  'organisms-musicmodule--lower-row-volume', 'organisms-musicmodule--upper-row-volume', 'screens-island--volume-above-widgets',
+  'molecules-dictationoverlay--glass-wave-accents',
   'screens-settings--glass-accessible', 'screens-island--glass-control-lenses-reduced-transparency', 'screens-island--light-glass-control-lenses-reduced-transparency',
   'screens-settings--taskbar', 'screens-settings--autostart-error',
   'screens-settings--about', 'screens-settings--voice-developer-mode',
@@ -80,6 +81,47 @@ try {
       if (phase !== 'finished') throw new Error('Render ended in ' + phase)
       if (!await page.locator('#storybook-root > *').count()) throw new Error('Empty story')
       await page.evaluate(() => document.fonts.ready)
+      if ((id.startsWith('organisms-musicmodule--') && id.endsWith('-volume')) || id === 'screens-island--volume-above-widgets') {
+        const speaker = page.locator('.system-volume__button')
+        const slider = page.locator('.system-volume__range input')
+        const card = page.locator('.island-card')
+        const origin = await speaker.boundingBox()
+        const resting = await card.boundingBox()
+        await speaker.hover({ timeout: 5000 })
+        await slider.waitFor({ state: 'visible', timeout: 3000 })
+        const rect = await slider.boundingBox()
+        const expanded = await card.boundingBox()
+        const current = await speaker.boundingBox()
+        if (expanded.height <= resting.height || rect.y + rect.height > expanded.y + expanded.height
+          || Math.abs(origin.x - current.x) > 1 || Math.abs(origin.y - current.y) > 1) {
+          throw new Error('Volume changed speaker placement or escaped the card')
+        }
+        const y = rect.y + rect.height / 2
+        await page.mouse.move(rect.x + rect.width * .8, y, { steps: 6 })
+        await page.mouse.down()
+        await page.mouse.move(rect.x + rect.width * .3, y, { steps: 6 })
+        await page.mouse.up()
+        await page.waitForFunction(() => {
+          const input = document.querySelector('.system-volume__range input')
+          return input && input.valueAsNumber < 40 && input.nextElementSibling.textContent === input.value + '%'
+        }, undefined, { timeout: 3000 })
+        if (id === 'screens-island--volume-above-widgets') {
+          const widget = await page.locator('.island-local-servers').boundingBox()
+          if (widget.y < expanded.y + expanded.height) throw new Error('System volume overlapped the widget')
+          await page.mouse.move(widget.x + widget.width / 2, widget.y + 10, { steps: 5 })
+        } else {
+          await page.mouse.move(rect.x + rect.width / 2, expanded.y + expanded.height - 2)
+        }
+        await page.waitForTimeout(650)
+        if (!await slider.isVisible()) throw new Error('Volume collapsed under the pointer')
+        await page.screenshot({ path: path.join(output, id + '-hover.png') })
+        await page.mouse.move(0, 0)
+        await slider.waitFor({ state: 'hidden', timeout: 3000 })
+        await speaker.press('ArrowDown')
+        if (!await slider.evaluate(input => input === document.activeElement)) throw new Error('Volume missed keyboard focus')
+        await page.keyboard.press('Escape')
+        await slider.waitFor({ state: 'hidden', timeout: 3000 })
+      }
       if (id === 'screens-settings--glass-material-tuning') {
         // Native summary activation requires browser keyboard events.
         const group = page.locator('.glass-material-settings')
@@ -91,6 +133,21 @@ try {
       }
       if (id === 'screens-island--glass-without-cover') {
         await checkGlassFrost(page)
+      }
+      if (id === 'molecules-interfacepalettepicker--presets') {
+        const trigger = page.getByRole('button', { name: /^(Свой цвет|Custom color)$/ })
+        await trigger.click({ timeout: 5000 })
+        const popup = page.locator('.accent-picker')
+        await popup.waitFor({ state: 'visible', timeout: 3000 })
+        await page.screenshot({ path: path.join(output, id + '-open.png') })
+        await page.setViewportSize({ width: 360, height: 480 })
+        await page.waitForFunction(() => {
+          const box = document.querySelector('.accent-picker').getBoundingClientRect()
+          return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        }, undefined, { timeout: 3000 })
+        await page.screenshot({ path: path.join(output, id + '-narrow.png') })
+        await page.mouse.click(1, 1)
+        await popup.waitFor({ state: 'hidden', timeout: 3000 })
       }
       if (id === 'screens-island--light-glass-control-lenses-reduced-transparency' || id === 'screens-island--glass-control-lenses-reduced-transparency') {
         await checkGlassActionGlyph(page)

@@ -288,7 +288,7 @@ export function MusicModule({
     })
     const row = contents.length ? <div className={`media-controls media-controls--island player-row${hasProgress ? ' progress-row' : ''}`}
       style={{ '--player-row-neighbors': contents.length - Number(hasProgress) } as CSSProperties}
-      data-compact={contents.length + Number(order.includes('volume')) > 5 || undefined} aria-label={t('music.controls')}>{contents}</div> : null
+      data-compact={contents.length > 5 || undefined} aria-label={t('music.controls')}>{contents}</div> : null
     return renderZone(zone, row)
   }
 

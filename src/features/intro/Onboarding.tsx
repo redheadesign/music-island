@@ -84,7 +84,7 @@ export function Onboarding({ config, onFinish, exePath, dictationShortcut, initi
                 style={{ ...islandStyle, ...getPreviewArtworkStyle(glass) } as CSSProperties}
               >
                 {advanced.layers}
-                <IslandFeedback shaderTuning={shader} className="island-card island-surface" glassOptic={glass} particles={getIslandSnowEnabled(demoConfig)} playbackWave={playbackWave} playbackMotion={playing}>
+                <IslandFeedback useArtworkColors shaderTuning={shader} className="island-card island-surface" glassOptic={glass} particles={getIslandSnowEnabled(demoConfig)} playbackWave={playbackWave} playbackMotion={playing}>
                   <MusicModule media={{ ...APPEARANCE_PREVIEW_MEDIA, playbackStatus: playing ? 'playing' : 'paused' }} progressMs={APPEARANCE_PREVIEW_MEDIA.positionMs} progressPercent={34} density="balanced" showArtwork showTitle showArtist showProgress showSource={false} showPreviousNext locale={locale} reducedMotion={reduced} onCommand={command => setPlaying(command === 'play-pause' ? !playing : true)} />
                 </IslandFeedback>
               </div>

@@ -622,7 +622,8 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       return undefined
     }
 
-    const artworkColors = artworkCssColors(artworkPalette, usesGlassMaterial(config))
+    const artworkColors = artworkPalette && artworkCssColors(artworkPalette, usesGlassMaterial(config))
+    const palette = getInterfacePaletteStyle(config)
     return {
       '--island-opacity': config.appearance.opacity,
       '--island-radius': `${config.appearance.cornerRadius}px`,
@@ -634,11 +635,11 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
       '--island-width': config.layout.width / 100,
       '--island-layout-width': `${500 * (config.layout.width / 100) + 112}px`,
       '--island-hit-width': `${(500 * (config.layout.width / 100) + 112) * (config.layout.scale / 100)}px`,
-      ...getInterfacePaletteStyle(config),
+      ...palette,
       ...glassMaterialStyle(glassMaterial),
       '--artwork-progress-color': progressColor,
-      '--artwork-primary': artworkColors.primary,
-      '--artwork-secondary': artworkColors.secondary,
+      '--artwork-primary': artworkColors?.primary ?? palette['--accent-rgb'],
+      '--artwork-secondary': artworkColors?.secondary ?? palette['--accent-soft-rgb'],
     } as CSSProperties
   }, [artworkPalette, config, glassMaterial, islandLayout.zones.actions.length, progressColor])
 
@@ -1029,6 +1030,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
               particles={getIslandSnowEnabled(config)}
               ambientRef={ambientRef}
               shaderTuning={uiPrefs.islandShader}
+              useArtworkColors={artworkPalette !== null}
               playbackWave={hasPlaybackWave}
               playbackMotion={playbackMotion}
             >

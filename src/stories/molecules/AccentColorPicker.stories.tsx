@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useArgs } from 'storybook/preview-api'
-import { fn } from 'storybook/test'
+import { fn, userEvent } from 'storybook/test'
 import { AccentColorPicker } from '../../features/settings/AccentColorPicker'
 
 const meta = {
@@ -29,6 +29,9 @@ const meta = {
 export default meta
 export const Default: StoryObj<typeof meta> = { name: 'Палитра и свой цвет' }
 export const Custom: StoryObj<typeof meta> = {
-  name: 'Произвольный цвет',
+  name: 'Произвольный цвет · открытая палитра',
   args: { value: '#48a490' },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Свой цвет' }))
+  },
 }

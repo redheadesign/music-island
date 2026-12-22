@@ -13,7 +13,6 @@ import { getGlassMaterial, glassMaterialStyle } from '../../shared/lib/glassMate
 import { getInterfacePalette, getInterfacePaletteStyle, getInterfaceTheme, getUiPrefs, usesGlassMaterial, withUiPrefs } from '../../shared/lib/uiPrefs'
 import { useAdvancedGlass } from '../../shared/ui/useAdvancedGlass'
 import { IslandElementSample, IslandPreview } from './IslandPreview'
-import { getPreviewArtworkStyle } from './previewMedia'
 import './IslandLayoutEditor.css'
 
 const names: Record<Locale, Record<Exclude<IslandLayoutElement, 'localServers'>, string>> = {
@@ -48,7 +47,7 @@ export function IslandLayoutEditor({ config, onChange, usage, onReset, showHeadi
   // The tray has a uniform fill. Its swatches keep the configured paint and
   // highlights; there is no underlying image to refract or blur.
   const catalogGlass = useAdvancedGlass(glass ? prefs.advancedGlass : null, material, false, false, 'flat')
-  const catalogStyle = { ...paletteStyle, ...glassMaterialStyle(material), ...getPreviewArtworkStyle(glass) } as CSSProperties
+  const catalogStyle = { ...paletteStyle, ...glassMaterialStyle(material) } as CSSProperties
   const locale: Locale = config.appearance.locale === 'en' ? 'en' : 'ru'
   const labels = { ...names[locale], localServers: createTranslator(locale)('localServers.title') }
   const zones = zoneNames[locale]

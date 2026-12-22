@@ -1,9 +1,20 @@
 .accent-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  position: fixed;
+  inset: auto;
+  z-index: 1000;
+  margin: 0;
+  display: grid;
+  box-sizing: border-box;
+  width: min(304px, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100vh - 2 * var(--space-3));
+  overflow: auto;
   gap: var(--space-4);
-  min-width: 0;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  color: var(--fg-primary);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
 }
 
 .accent-picker__pads,
@@ -13,20 +24,19 @@
   gap: var(--space-3);
 }
 
-.accent-picker__pads { flex: 1 1 160px; }
-.accent-picker__values { flex: 1 1 272px; }
-
 .accent-picker__row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-1);
 }
 
 .accent-picker__swatch {
   width: var(--control-height-compact);
   height: var(--control-height-compact);
   padding: 0;
-  border: var(--space-1) solid var(--surface-panel);
+  box-sizing: border-box;
+  border: var(--space-1) solid var(--surface-raised);
   border-radius: var(--radius-round);
   cursor: pointer;
 }
@@ -42,7 +52,7 @@
 .accent-picker__sv {
   position: relative;
   width: 100%;
-  height: calc(2 * var(--control-height-compact));
+  height: clamp(72px, 20vh, 156px);
   border-radius: var(--radius-md);
   cursor: crosshair;
   touch-action: none;
@@ -95,6 +105,12 @@
   pointer-events: none;
 }
 
+.accent-picker__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+
 .accent-picker__hex {
   display: flex;
   align-items: center;
@@ -111,12 +127,13 @@
   border: 0;
   border-radius: var(--radius-sm);
   color: var(--fg-primary);
-  background: var(--surface-raised);
+  background: var(--surface-panel);
   font-family: var(--font-mono);
   font-size: var(--text-label);
 }
 
 @media (forced-colors: active) {
+  .accent-picker { border: 1px solid CanvasText; }
   .accent-picker__swatch, .accent-picker__pads { forced-color-adjust: none; }
   .accent-picker__swatch[aria-pressed='true'] { outline-color: Highlight; }
   .accent-picker__swatch:focus-visible { outline-color: ButtonText; }

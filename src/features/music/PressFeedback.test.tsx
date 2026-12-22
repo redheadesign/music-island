@@ -8,6 +8,30 @@ import { PlaybackButton, ReactionButton } from './MusicControls'
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('island feedback commands', () => {
+  it('uses the artwork for waves and particles until it becomes unavailable again', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const tuning = { waveColor: '#44aaff', particleColor: '#bbdd99' }
+    const render = (ready: boolean) => act(async () => root.render(
+      <IslandFeedback playbackWave particles useArtworkColors={ready} shaderTuning={tuning} />,
+    ))
+    try {
+      await render(false)
+      const layer = host.querySelector<HTMLElement>('.island-feedback__ambient')!
+      const wave = () => layer.style.getPropertyValue('--island-wave-crest')
+      const particle = () => layer.style.getPropertyValue('--island-particle-ink')
+      expect(wave()).toContain(tuning.waveColor)
+      expect(particle()).toBe(tuning.particleColor)
+      await render(true)
+      expect(wave()).toBe('')
+      expect(particle()).toBe('')
+      await render(false)
+      expect(wave()).toContain(tuning.waveColor)
+      expect(particle()).toBe(tuning.particleColor)
+    } finally { await act(async () => root.unmount()) }
+  })
+
   it('plays the pause gesture once through a delayed acknowledgement and a stale playing update', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

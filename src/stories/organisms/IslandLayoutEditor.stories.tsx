@@ -439,8 +439,10 @@ export const FullInlineLayout: Story = {
       element(zone(canvasElement, 'catalog'), id).focus()
       await userEvent.keyboard(' {ArrowRight}{Enter}')
     }
+    await expect(element(zone(canvasElement, 'catalog'), 'volume').querySelector('.system-volume__range')).toBeNull()
     for (const id of ['shuffle', 'repeat', 'seekBack', 'seekForward', 'microphone', 'volume']) await add(id)
     const player = zone(canvasElement, 'player')
+    await expect(element(player, 'volume').querySelector('.system-volume__range')).toBeNull()
     const card = canvasElement.querySelector<HTMLElement>('.island-preview__body > .island-card')!.getBoundingClientRect()
     const scale = canvasElement.querySelector<HTMLElement>('.island-preview__frame')!.getBoundingClientRect().width /
       canvasElement.querySelector<HTMLElement>('.island-preview__frame')!.offsetWidth
@@ -452,7 +454,10 @@ export const FullInlineLayout: Story = {
       await expect(bounds.right).toBeLessThanOrEqual(card.right)
       await expect(Math.abs((bounds.top + bounds.bottom - bar.top - bar.bottom) / 2)).toBeLessThan(2)
       if (id !== 'progress') await expect(bounds.height).toBeLessThan(bar.height)
-      if (id === 'volume') await expect(bounds.left >= bar.right || bounds.right <= bar.left).toBe(true)
+      if (id === 'volume') {
+        await expect(bounds.left >= bar.right || bounds.right <= bar.left).toBe(true)
+        await expect(bounds.width).toBeCloseTo(bounds.height, 0)
+      }
     }
     const settings = element(zone(canvasElement, 'actions'), 'settings').getBoundingClientRect()
     await expect(paint(element(player, 'shuffle'))).toEqual(shufflePaint)

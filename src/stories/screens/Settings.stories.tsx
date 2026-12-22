@@ -393,7 +393,7 @@ export const GlassAccessible: Story = {
   beforeEach: previewReducedTransparency,
 }
 export const ThemeSwitch: Story = {
-  name: 'Тема и палитра меняют только островок',
+  name: 'Тема, цвет обложки и сохранение своего цвета',
   globals: { interfaceTheme: 'classic', locale: 'ru' },
   // Keep the test's HEX edits local. Updating the toolbar globals mid-save
   // can recreate the Storybook args and reset the onChange spy.
@@ -427,10 +427,11 @@ export const ThemeSwitch: Story = {
     await expect(backdrop.querySelector('canvas')).toBe(foxes)
     await expect(canvas.getByRole('switch', { name: 'Фон при воспроизведении' })).toBeVisible()
     const fill = () => getComputedStyle(island().querySelector('.progress-fill')!).backgroundImage
-    const colors = within(canvas.getByRole('group', { name: 'Цвет островка' }))
+    const colors = within(canvas.getByRole('group', { name: 'Цвет островка', description: 'Используется, пока не определён цвет обложки.' }))
     const select = (name: string) => userEvent.click(colors.getByRole('radio', { name }))
-    const expectSaved = (interfaceTheme: string, interfacePalette: string) => waitFor(() => {
-      expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+    const custom = colors.getByRole('button', { name: 'Свой цвет' })
+    const expectSaved = (interfaceTheme: string, interfacePalette: string) => waitFor(async () => {
+      await expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
         appearance: expect.objectContaining({ accentColor: '#d932aa' }),
         plugins: expect.objectContaining({ settings: expect.objectContaining({
           ui: expect.objectContaining({ interfaceTheme, interfacePalette }),
@@ -443,11 +444,16 @@ export const ThemeSwitch: Story = {
     await select('Океан')
     await waitFor(() => expect(island()).toHaveAttribute('data-interface-palette', 'ocean'))
     const ocean = fill()
-    await expect(ocean).not.toBe(grove)
-    await select('Свой цвет')
+    await expect(ocean).toBe(grove)
+    await expect(canvas.queryByRole('dialog', { name: 'Свой цвет' })).toBeNull()
+    await userEvent.click(custom)
+    await expect(canvas.getByRole('dialog', { name: 'Свой цвет' })).toBeVisible()
     await fireEvent.change(canvas.getByRole('textbox', { name: 'HEX' }), { target: { value: '#d932aa' } })
     await waitFor(() => expect(island()).toHaveStyle({ '--accent': '#d932aa' }))
-    await expect(fill()).not.toBe(ocean)
+    await expect(fill()).toBe(ocean)
+    await userEvent.click(colors.getByRole('button', { name: 'OK' }))
+    await expect(canvas.queryByRole('dialog', { name: 'Свой цвет' })).toBeNull()
+    await expect(custom).toHaveFocus()
     await expectSaved('glass', 'custom')
     await select('Океан')
     await expect(fill()).toBe(ocean)
@@ -455,10 +461,14 @@ export const ThemeSwitch: Story = {
     await userEvent.click(classic)
     await expect(island()).toHaveAttribute('data-interface-theme', 'classic')
     const classicOcean = fill()
-    await select('Свой цвет')
+    await userEvent.click(custom)
     await expect(canvas.getByRole('textbox', { name: 'HEX' })).toHaveValue('#D932AA')
-    await expect(fill()).not.toBe(classicOcean)
+    await expect(fill()).toBe(classicOcean)
+    await userEvent.keyboard('{Escape}')
+    await expect(custom).toHaveFocus()
+    await expect(custom).toHaveAttribute('aria-expanded', 'false')
     await select('Океан')
+    await expect(fill()).toBe(classicOcean)
     await expect(canvas.queryByRole('switch', { name: 'Фон при воспроизведении' })).toBeNull()
     await expect(canvas.getByRole('slider', { name: 'Задержка открытия' })).toBeVisible()
     await expectSaved('classic', 'ocean')

@@ -63,7 +63,7 @@ it('applies the editor to the live wave and particles, including zero gain, paus
     const field = await openGroup(host, 'Falling particles')
     const first = layer.querySelector('.island-particles i')
     await changeControl(field, 'Count', '14')
-    await changeControl(field, 'Color', '#44aaff')
+    await changeControl(field, 'Color without cover', '#44aaff')
     expect(layer.querySelectorAll('.island-particles i')).toHaveLength(14)
     expect(layer.querySelector('.island-particles i')).toBe(first)
     expect(layer.style.getPropertyValue('--island-particle-ink')).toBe('#44aaff')

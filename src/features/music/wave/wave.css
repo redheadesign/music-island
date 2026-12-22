@@ -86,7 +86,7 @@
   align-items: center;
   gap: calc(var(--space-unit) * 1.75);
   border-radius: var(--radius-pill);
-  color: var(--accent, #f76100);
+  color: var(--island-track-action-ink, var(--accent, #f76100));
   box-shadow: none;
   pointer-events: auto;
 }

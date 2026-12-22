@@ -6,9 +6,11 @@ The island material also applies to the floating dictation capsule. Both preview
 
 ## Glass
 
-Player buttons and floating actions draw icons directly over the player, artwork or desktop. The icon responds to hover, press and selection. Its full click area and keyboard focus ring remain. Forced colors can supply a system background for floating actions. The volume range has its own fixed slot next to the mute button in either player row.
+Player buttons and floating actions draw icons directly over the player, artwork or desktop. The icon responds to hover, press and selection. Its full click area and keyboard focus ring remain. Forced colors can supply a system background for floating actions. Hovering over the speaker or focusing it with the keyboard reveals the volume slider and percentage below the controls. Both rows keep their positions.
 
-Island color combines the six preset pairs and the saved custom accent. Both player themes use contrast-adjusted stops under the track title. With colorful artwork the fill mixes 80% of the selected colors and 20% of the cover. The collapsed indicator uses the selected colors directly. A preset leaves the custom color available for later use.
+Island color offers six preset pairs and a custom color picker that opens on click. Switching presets keeps the saved custom color. Until the current track supplies usable artwork colors, the progress bar and selected controls use the palette. The same fallback covers decode failures and monochrome images.
+
+Once a cover resolves, the progress bar uses its dominant hue with the contrast adjustment and subtle neutral gradient from 3.4.2. Selected buttons, system volume, the collapsed indicator, playback rings and particles follow the cover. The palette stays available to settings and the recorder. Explicit wave and particle colors in advanced settings apply when no cover color is available.
 
 The player uses a bundled high-resolution rim derived from Glisse. Desktop frost is rendered once by Windows. Browser previews use a precomputed displacement map. The compact recorder uses a smooth stroke that follows its silhouette at fractional display scales. [Glisse source](https://github.com/0kzh/glisse/tree/4922c852a6866ee9991d2f8c715bb1cfbe7aa2b9) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
 

@@ -532,14 +532,24 @@ export const CoverMatchedActions: StoryObj<typeof meta> = {
     const track = await canvas.findByRole('slider', { name: /Seek track/ })
     const root = track.closest<HTMLElement>('.island-root')!
     await waitFor(() => expect(root.style.getPropertyValue('--artwork-progress-color')).toBeTruthy())
+    const coverHue = () => root.style.getPropertyValue('--artwork-progress-color').trim()
+    const playbackHue = () => getComputedStyle(root).getPropertyValue('--island-playback-hue').trim()
+    const firstHue = coverHue()
+    await expect(playbackHue()).toBe(firstHue)
     await fireEvent.click(heart)
     await expect(heart).toHaveAttribute('aria-pressed', 'true')
     if (matchMedia('(forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce)').matches) return
     const firstInk = getComputedStyle(heart).color
     const firstWash = getComputedStyle(track).backgroundImage
+    const fill = () => getComputedStyle(root.querySelector('.progress-fill')!).backgroundImage
+    const firstFill = fill()
     await expect(getComputedStyle(clear).color).toBe(firstInk)
     await fireEvent.click(canvas.getByRole('button', { name: 'Next' }))
     await waitFor(async () => {
+      await expect(coverHue()).toBeTruthy()
+      await expect(coverHue()).not.toBe(firstHue)
+      await expect(playbackHue()).toBe(coverHue())
+      await expect(fill()).not.toBe(firstFill)
       const current = canvas.getByRole('button', { name: 'Remove like' })
       await expect(getComputedStyle(current).color).not.toBe(firstInk)
       await expect(getComputedStyle(current).color).toBe(getComputedStyle(clear).color)
@@ -612,6 +622,7 @@ export const GlassCoolCover: StoryObj<typeof meta> = {
 }
 export const GlassWithoutCover: StoryObj<typeof meta> = {
   ...Glass, name: 'Стекло · цвета островка без обложки', args: { artwork: 'missing' },
+  globals: { ...Glass.globals, locale: 'en', accent: '#d932aa' },
   play: async ({ canvasElement }) => {
     const rings = await waitFor(() => {
       const element = canvasElement.querySelector('.island-feedback__rings')
@@ -620,6 +631,19 @@ export const GlassWithoutCover: StoryObj<typeof meta> = {
     })
     const style = getComputedStyle(rings)
     await expect(style.getPropertyValue('--island-wave-primary').trim()).toBe(style.getPropertyValue('--accent').trim())
+    const root = rings.closest<HTMLElement>('.island-root')!
+    const hue = () => getComputedStyle(root).getPropertyValue('--island-playback-hue').trim()
+    const fallback = root.style.getPropertyValue('--island-progress-primary').trim()
+    await expect(root.style.getPropertyValue('--accent')).toBe('#d932aa')
+    await expect(fallback).toBeTruthy()
+    await expect(hue()).toBe(fallback)
+    const canvas = within(canvasElement)
+    await fireEvent.click(canvas.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(root).toHaveAttribute('data-cover-art', 'true'))
+    await expect(hue()).toBe(root.style.getPropertyValue('--artwork-progress-color').trim())
+    await fireEvent.click(canvas.getByRole('button', { name: 'Previous' }))
+    await waitFor(() => expect(root).not.toHaveAttribute('data-cover-art'))
+    await expect(hue()).toBe(fallback)
   },
 }
 export const GlassReactiveWave: StoryObj<typeof meta> = {
@@ -876,6 +900,15 @@ export const GlassPlayback: StoryObj<typeof meta> = {
   },
 }
 export const AssistantLimits: StoryObj<typeof meta> = { name: 'Лимиты Codex рядом с островком', args: { assistantLimits: true } }
+export const VolumeAboveWidgets: StoryObj<typeof meta> = {
+  ...Glass, name: 'Громкость над виджетом серверов',
+  args: { allControls: true, localServersMode: 'expanded', width: 80, scale: 90 },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('.island-root--open .system-volume__button')).toBeEnabled())
+    await waitFor(() => expect(canvasElement.querySelector('.island-local-servers')).toBeVisible())
+    await expect(canvasElement.querySelector('.system-volume__range')).toBeNull()
+  },
+}
 export const LocalServersExpanded: StoryObj<typeof meta> = {
   name: 'Локальные серверы под раскрытым островком',
   args: { localServersMode: 'stoppable', width: 100, scale: 90, localServersWidgetScale: 110 },

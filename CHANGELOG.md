@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.3 — 2026-12-22
+
+- Player controls and the floating Settings, Pin and Dictation buttons use plain icons in Classic and Glass. The desktop lens skips the individual floating buttons.
+- Hover over the speaker or focus it to see the system volume slider and percentage below the player controls.
+- The progress bar and active playback controls follow the cover art. The island palette supplies the colors while artwork is loading or has no usable color. The custom color picker opens on click.
+- Fixed missing waves in the floating Glass recorder and empty width and scale labels in the layout editor.
+
 ## 3.4.2 — 2026-12-08
 
 - The top-edge cue fades out once as the island opens. The Glass lens uses a system backdrop when screen capture cannot exclude the pointer.
