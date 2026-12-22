@@ -1,4 +1,5 @@
-import { artworkCssColors, progressFillColor } from '../overlay/artworkPalette'
+import { progressFillColor } from '../../shared/lib/accentTheme'
+import { artworkCssColors } from '../overlay/artworkPalette'
 import type { MediaSnapshot } from '../../shared/lib/types'
 import previewRecord from '../../assets/preview-sea-stack.webp'
 

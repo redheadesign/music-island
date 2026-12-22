@@ -1,4 +1,4 @@
-import { buildAccentTokens } from './accentTheme'
+import { buildAccentTokens, hexToRgb, normalizeHexColor, progressFillColor } from './accentTheme'
 
 type Palette = { label: { en: string; ru: string }; primary: string; secondary: string }
 
@@ -40,7 +40,13 @@ export function normalizeInterfacePalette(value: unknown): InterfacePaletteId {
     : 'custom'
 }
 
-export function buildInterfacePaletteStyle(id: InterfacePaletteId, customAccent: string) {
+function progressStop(hex: string) {
+  const { r, g, b } = hexToRgb(hex)!
+  // Keep the user's brightness within a readable range, including greys.
+  return progressFillColor([r, g, b], .64 + .36 * Math.max(r, g, b) / 255)
+}
+
+function resolvePaletteStyle(id: InterfacePaletteId, customAccent: string) {
   const palette = id === 'custom' ? undefined : INTERFACE_PALETTES[id]
   const accent = buildAccentTokens(palette?.primary ?? customAccent)
   const secondary = palette ? buildAccentTokens(palette.secondary) : undefined
@@ -53,10 +59,18 @@ export function buildInterfacePaletteStyle(id: InterfacePaletteId, customAccent:
     '--accent-glow': accent.accentGlow,
     '--accent-muted': accent.accentMuted,
     '--accent-ink': accent.accentInk,
-    // A custom preview can switch before its parent window receives the same
-    // config event. Reset inherited presets so the local choice wins.
-    '--palette-primary': palette?.primary ?? 'initial',
-    '--palette-on-primary': palette ? accent.accentInk : 'initial',
-    '--palette-secondary': palette?.secondary ?? 'initial',
+    '--island-progress-primary': progressStop(accent.accent),
+    '--island-progress-secondary': progressStop(secondary?.accent ?? accent.accentSoft),
   }
+}
+
+// The preview, catalog and player share contrast calculations. Keep one entry
+// per choice so dragging the custom color never grows the cache.
+const styles = new Map<InterfacePaletteId, ReturnType<typeof resolvePaletteStyle>>()
+export function buildInterfacePaletteStyle(id: InterfacePaletteId, customAccent: string) {
+  const cached = styles.get(id)
+  if (cached && (id !== 'custom' || cached['--accent'] === normalizeHexColor(customAccent))) return cached
+  const style = Object.freeze(resolvePaletteStyle(id, customAccent))
+  styles.set(id, style)
+  return style
 }

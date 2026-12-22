@@ -422,11 +422,30 @@ export const ThemeSwitch: Story = {
     await expect(island()).toHaveStyle({ '--artwork-primary': artworkCssColors(cover, true).primary })
     await expect(backdrop.querySelector('canvas')).toBe(foxes)
     await expect(canvas.getByRole('switch', { name: 'Фон при воспроизведении' })).toBeVisible()
-    await userEvent.click(canvas.getByRole('radio', { name: 'Океан' }))
+    const fill = () => getComputedStyle(island().querySelector('.progress-fill')!).backgroundImage
+    const colors = within(canvas.getByRole('group', { name: 'Цвет островка' }))
+    const select = (name: string) => userEvent.click(colors.getByRole('radio', { name }))
+    await select('Роща')
+    const grove = fill()
+    await expect(grove).toContain('linear-gradient')
+    await select('Океан')
     await waitFor(() => expect(island()).toHaveAttribute('data-interface-palette', 'ocean'))
+    const ocean = fill()
+    await expect(ocean).not.toBe(grove)
+    await select('Свой цвет')
+    await fireEvent.change(canvas.getByRole('textbox', { name: 'HEX' }), { target: { value: '#d932aa' } })
+    await waitFor(() => expect(island()).toHaveStyle({ '--accent': '#d932aa' }))
+    await expect(fill()).not.toBe(ocean)
+    await select('Океан')
+    await expect(fill()).toBe(ocean)
     await expect(shellStyle()).toEqual(before)
     await userEvent.click(classic)
     await expect(island()).toHaveAttribute('data-interface-theme', 'classic')
+    const classicOcean = fill()
+    await select('Свой цвет')
+    await expect(canvas.getByRole('textbox', { name: 'HEX' })).toHaveValue('#D932AA')
+    await expect(fill()).not.toBe(classicOcean)
+    await select('Океан')
     await expect(canvas.queryByRole('switch', { name: 'Фон при воспроизведении' })).toBeNull()
     await expect(canvas.getByRole('slider', { name: 'Задержка открытия' })).toBeVisible()
     await waitFor(() => expect(args.onChange).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -436,9 +455,9 @@ export const ThemeSwitch: Story = {
     })))
   },
 }
-export const PreviewReadouts: Story = { name: 'Превью · контраст ширины и масштаба', play: async ({ canvasElement }) => {
+export const PreviewReadouts: Story = { name: 'Превью · контраст ширины и масштаба', globals: { interfaceTheme: 'glass', locale: 'ru' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  for (const [page, selector] of [['Внешний вид', '.settings-appearance'], ['Панель задач', '.settings-taskbar'], ['Лимиты ИИ', '.settings-usage-page']]) {
+  for (const [page, selector] of [['Панель задач', '.settings-taskbar'], ['Лимиты ИИ', '.settings-usage-page'], ['Внешний вид', '.settings-appearance']]) {
     await userEvent.click(canvas.getByRole('button', { name: page }))
     await waitFor(() => expect(canvas.getByRole('heading', { name: page })).toBeVisible())
     // Other editors remain mounted but hidden to retain their local state.

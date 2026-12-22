@@ -33,8 +33,12 @@ export const ThirdTheme: StoryObj<typeof meta> = {
     await expect(getComputedStyle(root).fontFamily).toContain('Georgia')
     await expect(getComputedStyle(root).getPropertyValue('--fg-primary').trim()).toBe('#d6edc5')
     await expect(getComputedStyle(root).getPropertyValue('--control-height').trim()).toBe('46px')
-    await expect(getComputedStyle(root.querySelector('[data-island-control="floating"]')!).backgroundColor).toBe('rgba(32, 48, 77, 0.84)')
-    await expect(getComputedStyle(root.querySelector('[data-island-control="button"]')!).backgroundColor).toBe('rgba(77, 95, 116, 0.42)')
+    for (const selector of ['[data-island-action="settings"]', '.playback-mode-button']) {
+      const button = root.querySelector(selector)!
+      await expect(button).toHaveAttribute('data-island-control', 'glyph')
+      await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+      await expect(getComputedStyle(button).color).toBe('rgb(214, 237, 197)')
+    }
     await expect(getComputedStyle(settings).fontFamily).not.toContain('Georgia')
     await expect(getComputedStyle(settings).getPropertyValue('--fg-primary').trim()).not.toBe('#d6edc5')
   },

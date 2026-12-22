@@ -226,43 +226,48 @@ function luminance(rgb) {
   }).reduce((sum, channel) => sum + channel, 0)
 }
 
-// Opaque control paints can be measured from their actual computed colors,
-// including Chromium's color(srgb ...) result for hovered/pressed mixes.
-export async function checkOpaqueGlassControl(page) {
+// A detached glyph has to read over either desktop without tinting its hit area.
+export async function checkGlassActionGlyph(page) {
   const control = page.locator('[data-island-action="settings"]')
   const read = () => control.evaluate(async button => {
     const style = getComputedStyle(button)
+    const icon = getComputedStyle(button.querySelector('svg'))
     // Flush the pointer-state style before waiting for its paint transition.
-    void style.backgroundColor
-    await Promise.all(button.getAnimations().filter(animation => animation instanceof CSSTransition)
+    void icon.opacity
+    await Promise.all(button.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition)
       .map(transition => transition.finished.catch(() => {})))
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 1
-    const context = canvas.getContext('2d')
-    const rgba = color => {
-      context.clearRect(0, 0, 1, 1)
-      context.fillStyle = color
-      context.fillRect(0, 0, 1, 1)
-      return [...context.getImageData(0, 0, 1, 1).data]
+    return {
+      fill: style.backgroundColor, image: style.backgroundImage, shadow: style.boxShadow,
+      backdrop: style.backdropFilter, rim: getComputedStyle(button, '::before').content, opacity: Number(icon.opacity),
     }
-    return { ink: rgba(style.color), fill: rgba(style.backgroundColor) }
   })
-  async function check(state) {
-    const { ink, fill } = await read()
-    assert.equal(fill[3], 255, `${state} control must remain opaque`)
-    const [a, b] = [ink, fill].map(value => luminance(value.slice(0, 3))).sort((x, y) => x - y)
-    const contrast = (b + .05) / (a + .05)
-    assert.ok(contrast >= 4.5, `${state} opaque control contrast: ${contrast.toFixed(2)}`)
-    return fill
+  async function check(state, opacity) {
+    assert.deepEqual(await read(), {
+      fill: 'rgba(0, 0, 0, 0)', image: 'none', shadow: 'none', backdrop: 'none', rim: 'none', opacity,
+    }, `Unexpected detached control paint at ${state}`)
   }
   await page.mouse.move(0, 0)
-  const normal = await check('rest')
+  await check('rest', .8)
+  for (const color of ['#111', '#fff']) {
+    const desktop = await page.addStyleTag({ content: `.workshop-stage { background: ${color} !important }` })
+    try {
+      const { data, info } = await sharp(await control.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      const background = luminance(data.subarray(0, 3))
+      let distinct = 0
+      for (let i = 0; i < data.length; i += info.channels) {
+        const pixel = luminance(data.subarray(i, i + 3))
+        if ((Math.max(background, pixel) + .05) / (Math.min(background, pixel) + .05) >= 3) distinct++
+      }
+      assert.ok(distinct >= 4, `Settings glyph disappears against ${color}`)
+    } finally {
+      await desktop.evaluate(style => style.remove())
+    }
+  }
   await control.hover()
-  const hover = await check('hover')
-  assert.notDeepEqual(hover, normal)
+  await check('hover', 1)
   await page.mouse.down()
   try {
-    assert.notDeepEqual(await check('pressed'), hover)
+    await check('pressed', .72)
   } finally {
     await page.mouse.move(0, 0)
     await page.mouse.up()

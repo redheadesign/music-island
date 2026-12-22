@@ -35,7 +35,6 @@ uniform float uGather;
 uniform float uCharge;
 uniform float uFlash;
 uniform vec3 uParticleTint;
-uniform float uParticleNeutral;
 uniform float uSuccess;
 uniform float uError;
 uniform float uCopied;
@@ -221,9 +220,8 @@ void main() {
   col = (col + (cglow * uCenterCore) * cfade) * appear * mouseBoost;
   col *= mix(1.0, 0.85, saturate(uGather)) *
     (1.0 + 0.35 * saturate(uCharge) + 1.2 * uFlash);
-  // Indigo/lavender palette from Figma accent #5E6AD2; preserve particle energy and motion.
   float particleEnergy = max(max(col.r, col.g), col.b);
-  vec3 particleTint = mix(mix(uParticleTint, vec3(0.85), uParticleNeutral), vec3(0.92, 0.92, 1.0),
+  vec3 particleTint = mix(uParticleTint, vec3(0.92, 0.92, 1.0),
     smoothstep(0.04, 0.90, particleEnergy));
   // Green is reserved for the completed check, without a white completion flash.
   vec3 successTint = mix(vec3(0.22, 0.84, 0.48), vec3(0.98, 0.30, 0.34), uError);

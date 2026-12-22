@@ -768,7 +768,6 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-caption);
 }
-.settings-panel .accent-picker { gap: var(--space-4); margin: 0 0 var(--space-5); }
 
 .settings-panel .protocol-list { margin-top: 0; gap: var(--space-3); }
 .settings-panel .protocol-row {
@@ -955,7 +954,6 @@
 .settings-panel .settings-usage-page { border: 0; box-shadow: none; }
 .settings-panel .settings-appearance { background: transparent !important; padding: 0 !important; }
 .settings-control-group { padding: var(--space-6); border-radius: var(--radius-lg); background: var(--surface-panel); }
-.settings-control-group > .accent-picker { padding-block: var(--space-4); }
 .settings-panel .settings-content .settings-taskbar { background: transparent !important; padding: 0 !important; display: grid; gap: var(--space-5); }
 .settings-panel .settings-taskbar > .taskbar-layout-editor { margin: 0; }
 .settings-panel .settings-taskbar > .settings-control-row { margin: 0; padding: var(--space-5) var(--space-6); background: var(--surface-panel); border-radius: var(--radius-lg); }

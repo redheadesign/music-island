@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { relativeLuminance } from '../../shared/lib/accentTheme'
-import { artworkCssColors, progressFillColor, selectArtworkPalette } from './artworkPalette'
+import { progressFillColor, relativeLuminance } from '../../shared/lib/accentTheme'
+import { artworkCssColors, selectArtworkPalette } from './artworkPalette'
 
 const pixels = (...groups: Array<{ rgba: [number, number, number, number]; count: number }>) =>
   new Uint8ClampedArray(groups.flatMap(({ rgba, count }) => Array.from({ length: count }, () => rgba).flat()))

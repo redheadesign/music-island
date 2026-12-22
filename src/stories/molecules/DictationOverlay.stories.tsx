@@ -19,6 +19,29 @@ export const GlassClassic: Story = {
 export const GlassWaves: Story = {
   ...GlassClassic, name: 'Стекло · волны',
   args: { ...GlassClassic.args, appearance: { ...defaultDictationAppearance, theme: 'wave', palette: 'lagoon' } },
+  play: async ({ canvasElement }) => {
+    const overlay = canvasElement.querySelector('.dictation-overlay')!
+    const art = overlay.querySelector('.dictation-cloud-surface')!
+    const lens = overlay.querySelector('.island-glass-optic')!
+    await expect(Number(getComputedStyle(art).zIndex)).toBeGreaterThan(Number(getComputedStyle(lens).zIndex))
+    await expect(getComputedStyle(art).pointerEvents).toBe('none')
+    if (matchMedia('(forced-colors: active)').matches) return
+    await waitFor(() => {
+      const fallback = overlay.querySelector('.dictation-wave-fallback, .dictation-cloud__fallback')
+      return expect(art.hasAttribute('data-fallback') ? fallback : art).toBeVisible()
+    })
+  },
+}
+export const GlassWaveAccents: Story = {
+  name: 'Стекло · акцент волн с обычными и цветными краями',
+  args: { interfaceTheme: 'glass', interfacePalette: 'custom', reducedMotion: true },
+  render: args => <div className="sample-column">
+    {[false, true].map(chromatic => <div key={String(chromatic)} className="sample-row">
+      {['#f76100', '#247cff'].map(accent => <DictationOverlayView key={accent} {...args}
+        appearance={{ ...defaultDictationAppearance, theme: 'wave', palette: 'accent', chromatic }}
+        paletteStyle={buildInterfacePaletteStyle('custom', accent)} />)}
+    </div>)}
+  </div>,
 }
 export const GlassFox: Story = {
   ...GlassClassic, name: 'Стекло · лиса',

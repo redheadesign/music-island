@@ -33,7 +33,6 @@ import { UsageStatusChip } from '../usage/UsageStatusChip'
 import { UsageSettingsSection } from '../usage/UsageSettingsSection'
 import { getUsagePreferences, withUsageProviderEnabled, type UsageController } from '../../app/useIslandApp'
 import type { UsageProvider } from '../../shared/lib/usageTypes'
-import { AccentColorPicker } from './AccentColorPicker'
 import { MonitorSetting } from './MonitorSetting'
 import { InterfaceThemeSettings, PlaybackBackgroundSetting } from './InterfaceAppearanceSettings'
 import { AdvancedGlassSwitch } from './AdvancedGlassEditor'
@@ -276,7 +275,7 @@ export function SettingsPanel({
         hoverDelayMs: defaults.behavior.hoverDelayMs,
       },
       appearance: { ...draft.appearance, accentColor: defaults.appearance.accentColor },
-    }, { localServersWidgetScale: 100 }), getLegacyIslandLayout({ ...defaults, plugins: draft.plugins }))
+    }, { localServersWidgetScale: 100, interfacePalette: getInterfacePalette(defaults) }), getLegacyIslandLayout({ ...defaults, plugins: draft.plugins }))
     previewAndSave(after)
     setResetUndo(draft)
   }
@@ -585,7 +584,7 @@ export function SettingsPanel({
             layout: { ...draft.layout, width: before.layout.width, scale: before.layout.scale, size: before.layout.size },
             behavior: { ...draft.behavior, hoverDelayMs: before.behavior.hoverDelayMs },
             appearance: { ...draft.appearance, accentColor: before.appearance.accentColor },
-          }, { localServersWidgetScale: getUiPrefs(before).localServersWidgetScale }), getIslandLayout(before)))
+          }, { localServersWidgetScale: getUiPrefs(before).localServersWidgetScale, interfacePalette: getInterfacePalette(before) }), getIslandLayout(before)))
         }}>{t('settings.undo')}</Button>}>{t('settings.resetSummary')}</Notice>}
         <IslandLayoutEditor config={draft} onChange={previewAndSave} onReset={resetIslandSettings} usage={usage?.snapshot ?? null} showHeading={false} active={settingsVisible && settingsPage === 'appearance'} />
 
@@ -598,14 +597,8 @@ export function SettingsPanel({
             onChange={value => {
               if (value !== interfacePalette) previewAndSave(withUiPrefs(draft, { interfacePalette: value }))
             }}
-          >
-            <AccentColorPicker
-              value={draft.appearance.accentColor}
-              label={t('settings.accentColor')}
-              customLabel={t('settings.accentCustom')}
-              onChange={hex => patchAppearance({ accentColor: normalizeHexColor(hex) })}
-            />
-          </InterfacePalettePicker>
+            onAccentChange={hex => patchAppearance({ accentColor: normalizeHexColor(hex) })}
+          />
           <PlaybackBackgroundSetting config={draft} locale={locale} onChange={previewAndSave} />
 
           <MonitorSetting value={draft.behavior.monitorId} onChange={monitorId => patchBehavior({ monitorId })} locale={locale} />

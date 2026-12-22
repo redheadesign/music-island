@@ -129,3 +129,26 @@ it('uses transparent artwork over the shared Glass material and reuses shaders w
     expect(gl.createProgram).toHaveBeenCalledTimes(programs)
   } finally { renderer.dispose(); context.mockRestore() }
 })
+
+it('draws Glass waves and processing dots in the current accent without a second material', () => {
+  const { gl, context, renderer, frame, markLinked } = setup(true)
+  markLinked()
+  vi.mocked(gl.getUniformLocation).mockImplementation((_program, name) => ({ name }) as WebGLUniformLocation)
+  const wave: CloudFrame = {
+    ...frame, material: 'glass',
+    appearance: { ...defaultDictationAppearance, theme: 'wave', palette: 'accent', chromatic: true },
+  }
+  try {
+    expect(renderer.render(wave)).toBe(true)
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2)
+    expect(gl.uniform1f).toHaveBeenCalledWith({ name: 'uContainer' }, 0)
+    expect(gl.uniform1f).toHaveBeenCalledWith({ name: 'uChromatic' }, 1)
+    expect(gl.uniform3fv).toHaveBeenCalledWith({ name: 'uWaveColor0' }, wave.accent)
+
+    const accent = [.25, .75, 1]
+    expect(renderer.render({ ...wave, phase: 'transcribing', accent })).toBe(true)
+    expect(gl.uniform3fv).toHaveBeenCalledWith({ name: 'uParticleTint' }, accent)
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4)
+    expect(gl.createProgram).toHaveBeenCalledTimes(3)
+  } finally { renderer.dispose(); context.mockRestore() }
+})

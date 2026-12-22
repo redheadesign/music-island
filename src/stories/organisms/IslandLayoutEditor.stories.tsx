@@ -417,8 +417,10 @@ export const FullInlineLayout: Story = {
     }
     const shufflePaint = paint(element(catalog, 'shuffle'))
     const micPaint = paint(element(catalog, 'microphone'))
-    await expect(shufflePaint.role).toBe('button')
-    await expect(micPaint.role).toBe('floating')
+    for (const control of [shufflePaint, micPaint]) {
+      await expect(control.role).toBe('glyph')
+      await expect(control.fill).toBe('rgba(0, 0, 0, 0)')
+    }
     await expect(catalog.closest('.island-layout-editor__catalogs')!.querySelector('filter')).toBeNull()
     await expect(getComputedStyle(element(catalog, 'shuffle').querySelector('[data-island-control]')!).backdropFilter).toBe('none')
     await expect(getComputedStyle(canvasElement.querySelector('.island-preview__frame .lg-glass')!).backdropFilter).toContain('url(')
@@ -437,19 +439,20 @@ export const FullInlineLayout: Story = {
       element(zone(canvasElement, 'catalog'), id).focus()
       await userEvent.keyboard(' {ArrowRight}{Enter}')
     }
-    for (const id of ['shuffle', 'repeat', 'seekBack', 'seekForward', 'microphone']) await add(id)
+    for (const id of ['shuffle', 'repeat', 'seekBack', 'seekForward', 'microphone', 'volume']) await add(id)
     const player = zone(canvasElement, 'player')
     const card = canvasElement.querySelector<HTMLElement>('.island-preview__body > .island-card')!.getBoundingClientRect()
     const scale = canvasElement.querySelector<HTMLElement>('.island-preview__frame')!.getBoundingClientRect().width /
       canvasElement.querySelector<HTMLElement>('.island-preview__frame')!.offsetWidth
     const bar = element(player, 'progress').getBoundingClientRect()
     await expect(bar.width / scale).toBeGreaterThan(55)
-    for (const id of ['previous', 'artwork', 'next', 'progress', 'seekBack', 'seekForward', 'shuffle', 'repeat', 'like', 'dislike']) {
+    for (const id of ['previous', 'artwork', 'next', 'progress', 'seekBack', 'seekForward', 'shuffle', 'repeat', 'like', 'dislike', 'volume']) {
       const bounds = element(player, id).getBoundingClientRect()
       await expect(bounds.left).toBeGreaterThanOrEqual(card.left)
       await expect(bounds.right).toBeLessThanOrEqual(card.right)
       await expect(Math.abs((bounds.top + bounds.bottom - bar.top - bar.bottom) / 2)).toBeLessThan(2)
       if (id !== 'progress') await expect(bounds.height).toBeLessThan(bar.height)
+      if (id === 'volume') await expect(bounds.left >= bar.right || bounds.right <= bar.left).toBe(true)
     }
     const settings = element(zone(canvasElement, 'actions'), 'settings').getBoundingClientRect()
     await expect(paint(element(player, 'shuffle'))).toEqual(shufflePaint)

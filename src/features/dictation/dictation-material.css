@@ -32,6 +32,11 @@
   border-radius: var(--island-capsule-radius);
   box-shadow: none;
 }
+/* Classic paints the entire capsule behind its controls. Glass only paints
+   the wave and dots on this canvas, above the lens or its opaque fallback. */
+.dictation-overlay--cloud[data-material='glass'][data-theme='wave'] > .dictation-cloud-surface {
+  z-index: 1;
+}
 /* Switching a live recording from Classic or Waves can leave the previous
    frame in its retained WebGL canvas. Fox only draws its existing SVG here. */
 .dictation-overlay--cloud[data-material='glass'][data-theme='pixels'] .dictation-cloud-surface {
@@ -46,6 +51,7 @@
   z-index: 2;
 }
 .dictation-overlay--cloud[data-material='glass'] .dictation-cloud__satellite {
+  z-index: 1;
   color: var(--dictation-reading-ink);
   background: transparent;
   box-shadow: none;

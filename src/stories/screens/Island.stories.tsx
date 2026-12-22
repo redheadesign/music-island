@@ -8,7 +8,7 @@ import type { MediaSnapshot } from '../../shared/lib/types'
 import type { LocalServer } from '../../shared/lib/localServerTypes'
 import { normalizeDesktopLens, type AdvancedGlassOverrides } from '../../shared/lib/advancedGlass'
 import { normalizeInterfaceTheme, type InterfaceThemeId } from '../../shared/lib/interfaceTheme'
-import { getIslandLayout, moveIslandElement, withIslandLayout } from '../../shared/lib/islandLayout'
+import { getIslandLayout, moveIslandElement, withIslandLayout, zoneForIslandElement } from '../../shared/lib/islandLayout'
 import { getUiPrefs } from '../../shared/lib/uiPrefs'
 import { media, health } from '../fixtures'
 import { emitPreviewPlaybackBass, getPreviewPlaybackBassRequest, setPreviewOpeningGate } from '../mocks/tauriApi'
@@ -41,7 +41,7 @@ function IslandPreview({
   advancedGlass,
   desktopBend,
   factoryAppearance = false,
-  includeSeek = false,
+  allControls = false,
 }: {
   locale: 'ru' | 'en'
   accent: string
@@ -67,7 +67,7 @@ function IslandPreview({
   advancedGlass?: AdvancedGlassOverrides
   desktopBend?: number
   factoryAppearance?: boolean
-  includeSeek?: boolean
+  allControls?: boolean
 }) {
   const [config, setConfig] = useWorkshopConfig(locale, accent, !startCollapsed && localServersMode !== 'collapsed' && latestMessageMode !== 'collapsed', interfaceTheme, factoryAppearance)
   const [localServers, setLocalServers] = useState(() => {
@@ -94,12 +94,12 @@ function IslandPreview({
     hasSession: !empty,
     thumbnailDataUrl: firstCover,
   })
-  const seekComposition = includeSeek ? withIslandLayout(config,
-    (['seekBack', 'seekForward', 'volume'] as const).reduce(
-      (layout, control) => moveIslandElement(layout, control, 'player'), getIslandLayout(config))) : config
+  const controls = allControls ? withIslandLayout(config,
+    (['seekBack', 'seekForward', 'volume', 'shuffle', 'repeat', 'microphone'] as const).reduce(
+      (layout, control) => moveIslandElement(layout, control, zoneForIslandElement(control)), getIslandLayout(config))) : config
   const composition = factoryAppearance && claudeLimits
-    ? withIslandLayout(seekComposition, moveIslandElement(getIslandLayout(seekComposition), 'claude', 'right'))
-    : seekComposition
+    ? withIslandLayout(controls, moveIslandElement(getIslandLayout(controls), 'claude', 'right'))
+    : controls
   const ui = getUiPrefs(composition)
   const app: IslandAppState = {
     config: {
@@ -158,6 +158,8 @@ function IslandPreview({
         }
         if (command === 'like') return { ...value, isLiked: !value.isLiked }
         if (command === 'dislike') return { ...value, isDisliked: !value.isDisliked }
+        if (command === 'toggle-shuffle') return { ...value, isShuffleActive: !value.isShuffleActive }
+        if (command === 'cycle-repeat') return { ...value, repeatMode: value.repeatMode === 'off' ? 'one' : 'off' }
         if (typeof command === 'object' && 'seek' in command)
           return { ...value, positionMs: command.seek.positionMs }
         return value
@@ -274,15 +276,53 @@ export const FactoryGlass: StoryObj<typeof meta> = {
     await expect(track).not.toHaveAttribute('data-glass-light')
   },
 }
+async function checkPlayerGlyphs(root: HTMLElement) {
+  const modes = root.querySelectorAll<HTMLButtonElement>('.playback-mode-button')
+  await expect(modes).toHaveLength(2)
+  await expect(root.querySelectorAll('.seek-step-button')).toHaveLength(2)
+  await expect(root.querySelector('.system-volume__button')).toBeInTheDocument()
+  await expect(root.querySelectorAll('[data-island-action]')).toHaveLength(3)
+  const pin = root.querySelector('[data-island-action="pin"]')!
+  const settings = root.querySelector('[data-island-action="settings"]')!
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(getComputedStyle(pin).color).not.toBe(getComputedStyle(settings).color)
+  for (const mode of modes) {
+    await userEvent.click(mode)
+    await expect(mode).toHaveAttribute('aria-pressed', 'true')
+    await expect(mode.querySelector('.playback-mode-button__dot')).toBeVisible()
+  }
+  for (const button of root.querySelectorAll('.player-row button:not(.progress-track), [data-island-action]')) {
+    await expect(button).toHaveAttribute('data-island-control', 'glyph')
+    await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    await expect(getComputedStyle(button).backgroundImage).toBe('none')
+    await expect(getComputedStyle(button).boxShadow).toBe('none')
+    await expect(getComputedStyle(button).backdropFilter).toBe('none')
+    await expect(getComputedStyle(button, '::before').content).toBe('none')
+  }
+}
+export const ClassicControls: StoryObj<typeof meta> = {
+  name: 'Классика · все кнопки без подложек',
+  globals: { interfaceTheme: 'classic' },
+  args: { allControls: true },
+  play: async ({ canvasElement }) => {
+    if (matchMedia('(forced-colors: active)').matches) return
+    const root = await waitFor(() => {
+      const element = canvasElement.querySelector<HTMLElement>('.island-root--open[data-interface-theme="classic"]')
+      expect(element).toBeInTheDocument()
+      return element!
+    })
+    await checkPlayerGlyphs(root)
+  },
+}
 export const AdvancedGlassSurfaces: StoryObj<typeof meta> = {
   ...Glass,
   name: 'Стекло · независимые поверхности',
   args: {
-    includeSeek: true,
+    allControls: true,
     advancedGlass: {
       body: { transparency: 75, background: '#242c2c', bend: .45, dispersion: .4, frost: 6.5 },
-      transport: { rim: .23, bend: .45, dispersion: .4, frost: 1 },
-      buttons: { bend: .45, dispersion: .4, frost: 7.5 },
+      transport: { rim: .23, bend: .45, dispersion: .4, frost: 1, background: '#ff00ff', text: '#ffecce' },
+      buttons: { bend: .45, dispersion: .4, frost: 7.5, rim: .3, background: '#ff00ff' },
       progressTrack: { radius: 14, height: 48, text: '#fff0d0', textSize: 15, frost: 12 },
       progressFill: { radius: 6, brightness: 135 },
     },
@@ -308,21 +348,8 @@ export const AdvancedGlassSurfaces: StoryObj<typeof meta> = {
     root.dataset.nativeBackdrop = 'active'
     await expect(getComputedStyle(lens, '::after').backgroundImage).toBe('none')
     await expect(getComputedStyle(lens).backdropFilter).toBe('none')
-    const innerButtons = [...card.querySelectorAll('[data-island-control="button"]')]
-    await expect(card.querySelectorAll('.reaction-button[data-island-control="glyph"]')).toHaveLength(2)
-    await expect(card.querySelectorAll('.seek-step-button')).toHaveLength(2)
-    await expect(innerButtons.length).toBeGreaterThan(0)
-    for (const button of innerButtons) {
-      await expect(getComputedStyle(button).backdropFilter).toContain('blur(7.5px)')
-      await expect(getComputedStyle(button).backdropFilter).toContain('glass-optics-')
-    }
-    for (const button of card.querySelectorAll('.media-navigation-button, .reaction-button')) {
-      await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-      await expect(getComputedStyle(button).boxShadow).toBe('none')
-      await expect(getComputedStyle(button).backdropFilter).toBe('none')
-    }
-    const detached = root.querySelector('.island-actions .icon-button')
-    if (detached) await expect(getComputedStyle(detached).backdropFilter).toBe('none')
+    await checkPlayerGlyphs(root)
+    await expect(getComputedStyle(card.querySelector('.play-button')!).color).toBe('rgb(255, 236, 206)')
     await expect(getComputedStyle(track).backdropFilter).toContain('blur(12px)')
     await expect(getComputedStyle(fill).userSelect).toBe('none')
     delete root.dataset.nativeBackdrop
@@ -423,15 +450,16 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
     const documentView = canvasElement.ownerDocument.defaultView!
     const forcedColors = documentView.matchMedia('(forced-colors: active)').matches
     if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
-      for (const button of [previous, next, seek, like, dislike]) {
+      for (const button of [previous, next, pause, seek, like, dislike, settings]) {
         await expect(documentView.getComputedStyle(button).backdropFilter).toBe('none')
       }
-      await expect(documentView.getComputedStyle(settings).backdropFilter).toContain('blur(')
-      for (const button of [previous, next]) {
+      for (const button of [previous, next, pause, settings]) {
         await expect(documentView.getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
         await expect(documentView.getComputedStyle(button).backgroundImage).toBe('none')
         await expect(documentView.getComputedStyle(button).boxShadow).toBe('none')
         await expect(documentView.getComputedStyle(button, '::before').content).toBe('none')
+      }
+      for (const button of [previous, next]) {
         await expect(button.querySelector('svg')!.getBoundingClientRect().width).toBeGreaterThan(22)
       }
       for (const reaction of [like, dislike]) {
@@ -442,10 +470,6 @@ export const GlassControlLenses: StoryObj<typeof meta> = {
       }
       const codex = canvasElement.querySelector('.usage-chip__compact-provider[data-usage-provider="codex"]')!
       await expect(documentView.getComputedStyle(codex).boxShadow).toContain('inset')
-    }
-    await expect(documentView.getComputedStyle(settings).boxShadow).not.toBe('none')
-    if (!forcedColors && !documentView.matchMedia('(prefers-reduced-transparency: reduce)').matches) {
-      await expect(documentView.getComputedStyle(settings).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
     }
     await userEvent.click(previous)
     await expect(onCommand).toHaveBeenLastCalledWith('previous')
@@ -541,7 +565,7 @@ export const LightCoverMatchedActions: StoryObj<typeof meta> = {
   },
 }
 export const GlassCoolCover: StoryObj<typeof meta> = {
-  ...Glass, name: 'Стекло · рябь и прогресс в цветах обложки', args: { artwork: 'cool' },
+  ...Glass, name: 'Стекло · рябь в цветах обложки и акцент на прогрессе', args: { artwork: 'cool' },
   play: async ({ canvasElement }) => {
     const forcedColors = matchMedia('(forced-colors: active)').matches
     const island = canvasElement.querySelector<HTMLElement>('.island-root')!
@@ -587,7 +611,7 @@ export const GlassCoolCover: StoryObj<typeof meta> = {
   },
 }
 export const GlassWithoutCover: StoryObj<typeof meta> = {
-  ...Glass, name: 'Стекло · нейтральный прогресс без обложки', args: { artwork: 'missing' },
+  ...Glass, name: 'Стекло · цвета островка без обложки', args: { artwork: 'missing' },
   play: async ({ canvasElement }) => {
     const rings = await waitFor(() => {
       const element = canvasElement.querySelector('.island-feedback__rings')
@@ -810,16 +834,7 @@ export const GlassPlayback: StoryObj<typeof meta> = {
     await expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     await expect(getComputedStyle(button).backgroundImage).toBe('none')
     await expect(getComputedStyle(button).boxShadow).toBe('none')
-    const transportLens = getComputedStyle(button, '::before')
-    const opticsDisabled = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)').matches
-      || button.closest('[data-reduced-transparency="true"], [data-native-backdrop="unavailable"]')
-    if (opticsDisabled) {
-      await expect(transportLens.content).toBe('none')
-    } else {
-      await expect(transportLens.content).toBe('""')
-      await expect(transportLens.pointerEvents).toBe('none')
-      await expect(parseFloat(transportLens.left)).toBeGreaterThan(0)
-    }
+    await expect(getComputedStyle(button, '::before').content).toBe('none')
     if (!matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches) {
       await expect(getComputedStyle(glyph).fill).toContain('url(')
     }

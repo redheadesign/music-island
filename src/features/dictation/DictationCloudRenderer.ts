@@ -222,7 +222,7 @@ export class DictationCloudRenderer {
       uDotRadius:tuning.dotRadius,uPairOffset:.085,uPairSmoothness:.2,uSmoothness:.2,uScaleDuration:2,
       uScaleStagger:.167,uScaleMin:.001,uScaleMax:.65,uGlowIntensity:tuning.dotGlow,uFalloffPower:.7,
       uGlowFadeStart:0,uGlowFadeEnd:.7,uDotsAberration:-.05,uCenterCore:.5,uDotsScale:1,
-      uAppear:dotsOpacity,uGather:0,uCharge:0,uFlash:0,uParticleTint:colors[0],uParticleNeutral:Number(a.chromatic),
+      uAppear:dotsOpacity,uGather:0,uCharge:0,uFlash:0,uParticleTint:colors[0],
       uSuccess:this.completion,uError:error,uCopied:0})
     gl.disable(gl.BLEND)
     if (frame.material === 'glass') {

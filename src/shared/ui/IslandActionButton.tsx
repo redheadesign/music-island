@@ -12,7 +12,7 @@ type Props = Omit<ComponentPropsWithoutRef<'button'>, 'className' | 'children' |
 export function IslandActionButton({ action, label, active, title = label, ...props }: Props) {
   const Icon = action === 'pin' ? (active ? PinOff : Pin) : (active ? Square : Mic)
   return (
-    <button {...props} type="button" data-island-control="floating" data-island-action={action}
+    <button {...props} type="button" data-island-control="glyph" data-island-action={action}
       className={`icon-button${action === 'settings' ? ' island-settings-button' : ''}`}
       aria-label={label} title={title} aria-pressed={active}>
       {action === 'settings'

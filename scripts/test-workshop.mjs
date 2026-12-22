@@ -2,7 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
-import { checkGlassFrost, checkGlassReadingTone, checkIslandWidgetTransmission, checkOpaqueGlassControl, checkPlaybackWavePaint, checkRecorderContrast } from './check-glass-frost.mjs'
+import { checkGlassActionGlyph, checkGlassFrost, checkGlassReadingTone, checkIslandWidgetTransmission, checkPlaybackWavePaint, checkRecorderContrast } from './check-glass-frost.mjs'
+import { checkRecorderWaves } from './check-recorder-waves.mjs'
 import { checkIslandReveal, recordIslandReveal } from './check-island-reveal.mjs'
 
 const criticalStories = [
@@ -10,6 +11,8 @@ const criticalStories = [
   'foundations-interfacetheme--third-theme', 'screens-settings--retry-failed-save', 'screens-settings--unreadable-profile',
   'screens-settings--default', 'screens-settings--material-at-minimum-size', 'screens-settings--glass-playback-background', 'screens-settings--glass-material-tuning',
   'screens-settings--theme-switch', 'molecules-interfacepalettepicker--presets',
+  'screens-settings--preview-readouts', 'screens-settings--preview-readouts-narrow',
+  'organisms-musicmodule--lower-row-volume', 'molecules-dictationoverlay--glass-wave-accents',
   'screens-settings--glass-accessible', 'screens-island--glass-control-lenses-reduced-transparency', 'screens-island--light-glass-control-lenses-reduced-transparency',
   'screens-settings--taskbar', 'screens-settings--autostart-error',
   'screens-settings--about', 'screens-settings--voice-developer-mode',
@@ -29,7 +32,7 @@ const criticalStories = [
   'molecules-dictationoverlay--glass-classic', 'molecules-dictationoverlay--glass-waves', 'molecules-dictationoverlay--glass-fox',
   'molecules-dictationoverlay--glass-error', 'molecules-dictationoverlay--glass-progress', 'molecules-dictationoverlay--glass-live-text',
   'molecules-dictationoverlay--live-material-switch', 'molecules-dictationoverlay--light-glass-live-text',
-  'screens-island--factory-light-glass',
+  'screens-island--factory-light-glass', 'screens-island--classic-controls',
   'organisms-musicmodule--system-volume', 'screens-dictation--floating-catalog', 'atoms-playbackfeedback--local-heart', 'molecules-dictationoverlay--fox-progress',
   'organisms-islandlayouteditor--inline-layout', 'organisms-islandlayouteditor--full-inline-layout',
   'molecules-dictationoverlay--long-transcription', 'screens-onboarding--custom-shortcut',
@@ -90,7 +93,25 @@ try {
         await checkGlassFrost(page)
       }
       if (id === 'screens-island--light-glass-control-lenses-reduced-transparency' || id === 'screens-island--glass-control-lenses-reduced-transparency') {
-        await checkOpaqueGlassControl(page)
+        await checkGlassActionGlyph(page)
+      }
+      if (id === 'molecules-dictationoverlay--glass-wave-accents') {
+        await checkRecorderWaves(page)
+      }
+      if (id.startsWith('screens-settings--preview-readouts')) {
+        const body = page.locator('.island-preview__frame[data-interface-theme="glass"] .island-preview__body')
+        for (const grip of ['.island-preview__resize-edge--left', '.island-preview__resize-edge--right', '.preview-resize-handle']) {
+          const handle = body.locator(':scope > ' + grip)
+          await handle.hover({ timeout: 5000 })
+          await page.waitForFunction(el => getComputedStyle(el, '::before').opacity === '1', await handle.elementHandle(), { timeout: 3000 })
+          const visible = await handle.evaluate(el => {
+            const label = getComputedStyle(el, '::before')
+            return !el.hasAttribute('data-glass-light') && label.maskImage === 'none'
+              && label.content.includes(el.dataset.readout) && label.color !== label.backgroundColor
+          })
+          if (!visible) throw new Error('Glass obscured the resize label for ' + grip)
+          if (grip.endsWith('right')) await page.screenshot({ path: path.join(output, id + '-width.png') })
+        }
       }
       if (id === 'screens-island--glass-cool-cover' || id === 'screens-island--factory-glass' || id === 'screens-island--factory-light-glass') {
         await checkGlassReadingTone(page)

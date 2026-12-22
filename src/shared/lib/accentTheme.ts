@@ -83,3 +83,22 @@ export function rgbLuminance(red: number, green: number, blue: number) {
   const linear = (value: number) => { const v = value / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }
   return .2126 * linear(red) + .7152 * linear(green) + .0722 * linear(blue)
 }
+
+/** Map artwork and chosen colors to the same readable range under a track title. */
+export function progressFillColor(primary: readonly [number, number, number], brightness = 1): string {
+  const max = Math.max(...primary)
+  const hue = max ? primary.map(channel => channel * 255 / max) : [255, 255, 255]
+  const maxLuminance = (rgbLuminance(244, 244, 241) + .05) / 4.7 - .05
+  // Walk black → hue → white so saturated blues are still visible.
+  const channels = (level: number) => hue.map(channel => Math.round(
+    level <= 1 ? channel * level : channel + (255 - channel) * (level - 1),
+  ))
+  let low = 0, high = 2
+  for (let step = 0; step < 11; step++) {
+    const middle = (low + high) / 2
+    const [red, green, blue] = channels(middle)
+    if (rgbLuminance(red, green, blue) <= maxLuminance) low = middle
+    else high = middle
+  }
+  return '#' + channels(low).map(channel => clampByte(channel * brightness).toString(16).padStart(2, '0')).join('')
+}

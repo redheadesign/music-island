@@ -65,4 +65,4 @@
 }
 
 .island-appearance-options { display: grid; gap: var(--space-4); }
-.island-appearance-options > :is(.ui-setting-row, .settings-control-row, .accent-picker) { margin: 0; }
+.island-appearance-options > :is(.ui-setting-row, .settings-control-row) { margin: 0; }

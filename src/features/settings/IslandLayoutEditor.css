@@ -20,8 +20,7 @@
 .island-layout-editor__catalogs { display: grid; gap: var(--space-2); }
 .island-layout-catalog { min-width: 0; border-radius: var(--radius-lg); padding: var(--space-3); background: var(--island-catalog-fill, var(--surface-sunken)); transition: background-color var(--motion-fast); }
 .island-layout-catalog__items.island-root { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); min-height: var(--control-height); height: auto; pointer-events: auto; background: transparent; }
-.island-editor-element--catalog { padding: var(--space-1-5); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.island-layout-catalog__items[data-interface-theme='glass'] .island-editor-element--catalog { background: transparent; }
+.island-editor-element--catalog { padding: var(--space-1-5); border-radius: var(--radius-lg); }
 .island-editor-element--catalog[data-layout-element='progress'] { flex: 0 1 auto; }
 .island-layout-editor__announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .island-layout-editor :is(button,[role='button']):focus-visible { outline: var(--focus-ring); outline-offset: 5px; }
@@ -37,8 +36,7 @@
   flex-basis: auto;
 }
 
-.island-layout-catalog .island-root :is([data-island-control], .island-surface),
-.island-layout-catalog .island-root .play-button::before {
+.island-layout-catalog .island-root :is([data-island-control], .island-surface) {
   backdrop-filter: none !important;
 }
 

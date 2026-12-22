@@ -287,8 +287,8 @@ export function MusicModule({
       return node ? [<Fragment key={element}>{renderElement(element, node)}</Fragment>] : []
     })
     const row = contents.length ? <div className={`media-controls media-controls--island player-row${hasProgress ? ' progress-row' : ''}`}
-      style={hasProgress ? { '--player-row-neighbors': contents.length - 1 } as CSSProperties : undefined}
-      data-compact={contents.length > 5 || undefined} aria-label={t('music.controls')}>{contents}</div> : null
+      style={{ '--player-row-neighbors': contents.length - Number(hasProgress) } as CSSProperties}
+      data-compact={contents.length + Number(order.includes('volume')) > 5 || undefined} aria-label={t('music.controls')}>{contents}</div> : null
     return renderZone(zone, row)
   }
 

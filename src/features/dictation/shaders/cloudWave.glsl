@@ -51,6 +51,8 @@ uniform float uWaveBrightness;
 out vec4 outColor;
 
 float saturate(float value) { return clamp(value, 0.0, 1.0); }
+// GLSL pow(x, 2.0) is undefined on the negative half of the wave.
+float square(float x) { return x * x; }
 vec3 wavePaletteColor(int index) {
   int paletteIndex = index % 3;
   if (paletteIndex == 0) return uWaveColor0;
@@ -101,7 +103,7 @@ void main() {
   float aC = max(aspect, 1.0);
   float px = p.x / aC;
   float cw = min(abs(px * 0.9), 1.0);
-  float cw2 = pow(cos(cw * 1.5707964), 2.0);
+  float cw2 = square(cos(cw * 1.5707964));
   float eps = 0.0001;
   float atArg = atan(px * eps) * aC / eps;
   float waveBase = (cw2 * res * c68) * sin(atArg * uFreq + tw);
@@ -113,12 +115,12 @@ void main() {
   float n139 = (c61 * res) * n78;
   float env68 = cw2 * c68;
   vec2 mouseUv = uMouse.xy / max(uResolution, vec2(1.0));
-  float mouseLift = uMouse.z * 0.035 * exp(-pow((mouseUv.x * 2.0 - 1.0) * 2.4, 2.0));
+  float mouseLift = uMouse.z * 0.035 * exp(-square((mouseUv.x * 2.0 - 1.0) * 2.4));
 
   vec3 colAcc = vec3(0.0);
   vec3 highlightAcc = vec3(0.0);
   vec3 spectralAcc = vec3(0.0);
-  float achromaticCore = 0.0;
+  float coreCoverage = 0.0;
   float baseWeightSum = 0.0;
   float highlightWeightSum = 0.0;
   float waveCount = clamp(floor(uWaveCount + 0.5), 1.0, 8.0);
@@ -134,13 +136,13 @@ void main() {
     highlightWeightSum += max(max(highlightHue.r, highlightHue.g), highlightHue.b);
     float ph = atArg2 + mix(negBase, c73, t13);
     float w2 = env68 * sin(ph) + mouseLift;
-    // Split the same physical wave into RGB sampling positions. The shared
-    // overlap remains white; only the displaced contours carry colour.
-    float split = (0.026 + 0.020 * lo) * cw2;
-    vec3 spectralDistance = abs(vec3(py - w2) + vec3(-split, 0.0, split));
-    vec3 spectralEnergy = vec3(n78) / (sqrt(spectralDistance * spectralDistance + vec3(n80sq)) + vec3(n77));
-    spectralAcc += pow(spectralEnergy, vec3(1.5));
-    achromaticCore += exp(-pow((py - w2) / 0.024, 2.0));
+    if (uChromatic > 0.5) {
+      float split = (0.026 + 0.020 * lo) * cw2;
+      vec3 spectralDistance = vec3(py - w2) + vec3(-split, 0.0, split);
+      vec3 spectralEnergy = vec3(n78) / (sqrt(spectralDistance * spectralDistance + vec3(n80sq)) + vec3(n77));
+      spectralAcc += pow(spectralEnergy, vec3(1.5));
+      coreCoverage += exp(-square((py - w2) / 0.024));
+    }
     float dist = mix(edge, abs(py - w2), res);
     float rad = sqrt(dist * dist + n80sq) + n77;
     float k = dist * 0.02;
@@ -174,16 +176,19 @@ void main() {
     step(0.0001, highlightEnergy)
   );
   cgl = mix(paletteColor, highlightColor, iceWhiteMix) * glowEnergy;
-  vec3 spectrum = spectralAcc / waveCount;
-  float whiteCore = min(min(spectrum.r, spectrum.g), spectrum.b);
-  spectrum = (vec3(whiteCore) + (spectrum - vec3(whiteCore)) * 2.3) * 7.0;
-  spectrum = mix(spectrum, vec3(max(max(spectrum.r, spectrum.g), spectrum.b)), saturate(achromaticCore));
-  cgl = mix(cgl, spectrum, uChromatic);
+  if (uChromatic > 0.5) {
+    // Keep the selected palette in the overlap and split only the contours.
+    vec3 spectrum = spectralAcc / waveCount;
+    float sharedEnergy = min(min(spectrum.r, spectrum.g), spectrum.b);
+    vec3 edges = (spectrum - sharedEnergy) * 2.3;
+    float peakEdge = max(max(edges.r, edges.g), edges.b);
+    cgl = (paletteColor * sharedEnergy + mix(edges, paletteColor * peakEdge, saturate(coreCoverage))) * 7.0;
+  }
   float ndcY = gid.y * 2.0 / uResolution.y - 1.0;
   float emC = max(clamp(uEdgeMask, 0.0, 1.0), 0.0001);
   float emMask = clamp((abs(ndcY) - 1.0 + clamp(uEdgeMaskInset, 0.0, 1.0)) / (-emC), 0.0, 1.0);
   emMask = smoothUnit(emMask);
-  float fall = exp(-pow(px * uFalloff, 2.0));
+  float fall = exp(-square(px * uFalloff));
   col = cgl * mix(1.0, emMask * fall, res) * res * saturate(uLayerOpacity);
   // Keep the original energy response; the UI maps its new 100% to 4.0.
   // Extra energy passes through the soft limit without clipping crests white.

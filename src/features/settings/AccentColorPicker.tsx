@@ -1,13 +1,4 @@
-import { Pipette } from '../../shared/ui/SettingsIcons'
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from 'react'
+import { useState, type PointerEvent } from 'react'
 import { ACCENT_PRESETS, normalizeHexColor } from '../../shared/lib/accentTheme'
 import './AccentColorPicker.css'
 
@@ -15,7 +6,6 @@ interface AccentColorPickerProps {
   value: string
   onChange: (hex: string) => void
   label: string
-  customLabel: string
 }
 
 type Hsv = { h: number; s: number; v: number }
@@ -61,202 +51,60 @@ function hsvToHex({ h, s, v }: Hsv): string {
   return `#${toByte(r)}${toByte(g)}${toByte(b)}`
 }
 
-function hueColor(h: number) {
-  return hsvToHex({ h, s: 1, v: 1 })
-}
-
-export function AccentColorPicker({
-  value,
-  onChange,
-  label,
-  customLabel,
-}: AccentColorPickerProps) {
+export function AccentColorPicker({ value, onChange, label }: AccentColorPickerProps) {
   const current = normalizeHexColor(value)
-  const isPreset = ACCENT_PRESETS.some((hex) => normalizeHexColor(hex) === current)
-  const [open, setOpen] = useState(false)
-  const [hsv, setHsv] = useState(() => hexToHsv(current))
-  const [hexDraft, setHexDraft] = useState(current.toUpperCase())
-  const hsvRef = useRef(hsv)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const svRef = useRef<HTMLDivElement>(null)
-  const hueRef = useRef<HTMLDivElement>(null)
-  const panelId = useId()
+  // Keep the hue selected on the pad even at zero saturation or brightness.
+  const [picked, setPicked] = useState(() => hexToHsv(current))
+  const hsv = hsvToHex(picked) === current ? picked : hexToHsv(current)
+  const [hexDraft, setHexDraft] = useState<string | null>(null)
 
-  const commit = useCallback(
-    (next: Hsv) => {
-      hsvRef.current = next
-      setHsv(next)
-      const hex = hsvToHex(next)
-      setHexDraft(hex.toUpperCase())
-      onChange(hex)
-    },
-    [onChange],
-  )
-
-  useEffect(() => {
-    if (open) return
-    const next = hexToHsv(current)
-    hsvRef.current = next
-    setHsv(next)
-    setHexDraft(current.toUpperCase())
-  }, [current, open])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      if (rootRef.current?.contains(event.target as Node)) triggerRef.current?.focus()
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const bindPad = (
-    ref: RefObject<HTMLDivElement | null>,
-    read: (rect: DOMRect, x: number, y: number) => Hsv,
-  ) => {
-    const handle = (event: ReactPointerEvent<HTMLDivElement>) => {
-      const el = ref.current
-      if (!el) return
-      el.setPointerCapture(event.pointerId)
-      const update = (clientX: number, clientY: number) => {
-        const rect = el.getBoundingClientRect()
-        commit(read(rect, clientX, clientY))
-      }
-      update(event.clientX, event.clientY)
-      const onMove = (moveEvent: PointerEvent) => update(moveEvent.clientX, moveEvent.clientY)
-      const onUp = () => {
-        el.releasePointerCapture(event.pointerId)
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-      }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-    }
-    return handle
+  function updatePad(event: PointerEvent<HTMLDivElement>) {
+    const pad = event.currentTarget
+    if (event.type === 'pointerdown') pad.setPointerCapture(event.pointerId)
+    else if (!pad.hasPointerCapture(event.pointerId)) return
+    const rect = pad.getBoundingClientRect()
+    const x = clamp((event.clientX - rect.left) / rect.width, 0, 1)
+    const next = pad.dataset.channel === 'hue'
+      ? { ...hsv, h: Math.min(x * 360, 359.999) }
+      : { ...hsv, s: x, v: clamp(1 - (event.clientY - rect.top) / rect.height, 0, 1) }
+    setPicked(next)
+    onChange(hsvToHex(next))
   }
 
-  const preview = hsvToHex(hsv)
-
   return (
-    <div className="accent-picker" ref={rootRef}>
-      <div className="accent-picker__copy">
-        <strong>{label}</strong>
-      </div>
-      <div className="accent-picker__row" role="group" aria-label={label}>
-        {ACCENT_PRESETS.map((hex) => {
-          const active = normalizeHexColor(hex) === current
-          return (
-            <button
-              key={hex}
-              type="button"
-              aria-pressed={active}
-              aria-label={`${label} ${hex}`}
-              className={['accent-picker__swatch', active ? 'accent-picker__swatch--active' : ''].join(' ')}
-              style={{ background: hex }}
-              title={hex}
-              onClick={() => {
-                setOpen(false)
-                onChange(normalizeHexColor(hex))
-              }}
-            />
-          )
-        })}
-        <button
-          type="button"
-          ref={triggerRef}
-          aria-pressed={!isPreset}
-          aria-label={customLabel}
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          className={[
-            'accent-picker__swatch',
-            'accent-picker__custom',
-            !isPreset || open ? 'accent-picker__swatch--active' : '',
-          ].join(' ')}
-          title={customLabel}
-          onClick={() => {
-            setHsv(hexToHsv(current))
-            setHexDraft(current.toUpperCase())
-            setOpen((v) => !v)
-          }}
-        >
-          <Pipette aria-hidden="true" size={14} strokeWidth={2.2} />
-        </button>
-      </div>
-
-      {open && (
-        <div className="accent-picker__panel" id={panelId} role="dialog" aria-label={customLabel}>
-          <div
-            ref={svRef}
-            className="accent-picker__sv"
-            style={{ backgroundColor: hueColor(hsv.h) }}
-            onPointerDown={bindPad(svRef, (rect, x, y) => ({
-              h: hsvRef.current.h,
-              s: clamp((x - rect.left) / rect.width, 0, 1),
-              v: 1 - clamp((y - rect.top) / rect.height, 0, 1),
-            }))}
-          >
-            <span
-              className="accent-picker__sv-thumb"
-              style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: preview }}
-            />
-          </div>
-
-          <div
-            ref={hueRef}
-            className="accent-picker__hue"
-            onPointerDown={bindPad(hueRef, (rect, x) => ({
-              h: clamp(((x - rect.left) / rect.width) * 360, 0, 359.999),
-              s: hsvRef.current.s,
-              v: hsvRef.current.v,
-            }))}
-          >
-            <span className="accent-picker__hue-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
-          </div>
-
-          <div className="accent-picker__meta">
-            <span className="accent-picker__preview" style={{ background: preview }} />
-            <label className="accent-picker__hex">
-              <span>HEX</span>
-              <input
-                value={hexDraft}
-                spellCheck={false}
-                maxLength={7}
-                onChange={(event) => {
-                  const next = event.currentTarget.value
-                  setHexDraft(next)
-                  if (/^#?[0-9a-fA-F]{6}$/.test(next) || /^#?[0-9a-fA-F]{3}$/.test(next)) {
-                    const hex = normalizeHexColor(next.startsWith('#') ? next : `#${next}`)
-                    hsvRef.current = hexToHsv(hex)
-                    setHsv(hsvRef.current)
-                    onChange(hex)
-                  }
-                }}
-                onBlur={() => {
-                  const hex = normalizeHexColor(hexDraft.startsWith('#') ? hexDraft : `#${hexDraft}`, preview)
-                  setHexDraft(hex.toUpperCase())
-                  hsvRef.current = hexToHsv(hex)
-                  setHsv(hsvRef.current)
-                  onChange(hex)
-                }}
-              />
-            </label>
-            <button type="button" className="accent-picker__done" onClick={() => { setOpen(false); triggerRef.current?.focus() }}>
-              OK
-            </button>
-          </div>
+    <div className="accent-picker" role="group" aria-label={label}>
+      <div className="accent-picker__pads" aria-hidden="true">
+        <div className="accent-picker__sv" style={{ backgroundColor: hsvToHex({ h: hsv.h, s: 1, v: 1 }) }}
+          onPointerDown={updatePad} onPointerMove={updatePad}>
+          <span className="accent-picker__sv-thumb" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: current }} />
         </div>
-      )}
+        <div className="accent-picker__hue" data-channel="hue" onPointerDown={updatePad} onPointerMove={updatePad}>
+          <span className="accent-picker__hue-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
+        </div>
+      </div>
+      <div className="accent-picker__values">
+        <div className="accent-picker__row">
+          {ACCENT_PRESETS.map(hex => (
+            <button key={hex} type="button" className="accent-picker__swatch"
+              aria-pressed={normalizeHexColor(hex) === current} aria-label={`${label} ${hex}`}
+              style={{ background: hex }} title={hex} onClick={() => onChange(normalizeHexColor(hex))} />
+          ))}
+        </div>
+        <label className="accent-picker__hex">
+          <span>HEX</span>
+          <input value={hexDraft ?? current.toUpperCase()} spellCheck={false} maxLength={7}
+            onChange={event => {
+              const next = event.currentTarget.value
+              setHexDraft(next)
+              if (/^#?(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(next)) {
+                onChange(normalizeHexColor(next.startsWith('#') ? next : `#${next}`))
+              }
+            }}
+            onBlur={() => setHexDraft(null)}
+            onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+          />
+        </label>
+      </div>
     </div>
   )
 }

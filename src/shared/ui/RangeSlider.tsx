@@ -1,7 +1,7 @@
-import { useState, type CSSProperties, type InputHTMLAttributes } from 'react'
+import { useState, type ComponentPropsWithRef, type CSSProperties } from 'react'
 import './RangeSlider.css'
 
-type RangeSliderProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'defaultValue'> & {
+type RangeSliderProps = Omit<ComponentPropsWithRef<'input'>, 'type' | 'value' | 'defaultValue'> & {
   min?: number
   max?: number
 } & ({ value: number; defaultValue?: never } | { value?: never; defaultValue: number })

@@ -2,7 +2,12 @@
    its surrounding widgets and the layout editor's production samples. */
 .island-root {
   user-select: none;
-  --island-playback-hue: var(--artwork-progress-color, #696b71);
+  /* The selected pair leads. Keep a little of the cover across track changes.
+     All three inputs have the same luminance ceiling for the title. */
+  --island-playback-hue: color-mix(in srgb, var(--island-progress-primary, #696b71) 80%, var(--artwork-progress-color, var(--island-progress-primary, #696b71)));
+  --island-playback-secondary: color-mix(in srgb, var(--island-progress-secondary, #696b71) 80%, var(--artwork-progress-color, var(--island-progress-secondary, #696b71)));
+  --island-progress-start: color-mix(in srgb, var(--island-playback-hue), white var(--island-progress-white, 0%));
+  --island-progress-end: color-mix(in srgb, var(--island-playback-secondary), white var(--island-progress-white, 0%));
   --island-track-action-ink: color-mix(in oklab, var(--island-playback-hue) 59%, var(--island-widget-ink, white));
 }
 .island-root :is(input, textarea, [contenteditable='true']) { user-select: text; }
@@ -19,9 +24,6 @@
   :where(.island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'])) [data-island-control='track'] {
     --island-lens-fill: var(--island-track-fill);
   }
-  :where(.island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'])) [data-island-control='floating'] {
-    --island-lens-fill: var(--island-floating-fill);
-  }
 }
 
 :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] button[data-island-control]:where(:not([data-island-control='glyph'], [data-island-control='plain'])) {
@@ -37,7 +39,7 @@
 }
 @media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
   .island-root[data-interface-theme='glass']:not([data-reduced-transparency='true']) button[data-island-control='track'] {
-    /* A cover-coloured wash inside the unplayed part of the track. Keep
+    /* A tinted wash inside the unplayed part of the track. Keep
        the same light source while hovering or scrubbing. */
     --track-light: color-mix(in oklab, var(--island-playback-hue) 78%, white);
     background-image: linear-gradient(calc(var(--glass-light-angle, 165deg) - 6deg),
@@ -52,20 +54,33 @@
   background: var(--glass-control-reflection, var(--glass-contour));
 }
 
-/* One frosted plane for each action against the desktop. The preview and the
-   catalog retain that material while rendering over their own backgrounds. */
-.island-root[data-interface-theme='glass'] button[data-island-control='floating'] {
-  --island-button-pigment: var(--island-plate-tint);
-  --island-button-pigment-weight: calc(100% - var(--island-plate-transmission) * 100%);
-  backdrop-filter: var(--island-control-filter, var(--island-detached-filter, blur(var(--glass-user-blur, 14px)) saturate(1.15) var(--glass-region-refraction, saturate(1))));
-  mix-blend-mode: normal;
+/* Leave the full button available to the pointer. Only its glyph paints. */
+.island-root button[data-island-control='glyph'] {
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
 }
-.island-root[data-interface-theme='glass'] [data-island-control='floating'] svg { filter: none; }
-.island-root[data-interface-theme='glass'] [data-island-action='settings'] {
-  --island-lens-rim: 0 0 transparent;
-  --glass-contour: none;
+.island-root[data-interface-theme='glass'] button:where(.icon-button, .reaction-button)[data-island-control='glyph'] {
+  color: var(--island-glass-ink);
 }
-.island-root[data-interface-theme='glass'] [data-island-control][aria-pressed='true'] { color: var(--island-selected-ink, var(--accent)); }
+/* A tight shadow follows the icon over artwork or an unpredictable desktop.
+   WebView2 cannot blend the foreground with the actual Windows wallpaper. */
+.island-root :is([data-island-action], .artwork-play-button) > svg {
+  filter: drop-shadow(0 0 .8px rgb(var(--island-reading-pigment, 0 0 0)))
+    drop-shadow(0 1px 1.2px rgb(var(--island-reading-pigment, 0 0 0) / .8));
+}
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  .island-root :is(.reaction-button, .system-volume__button, [data-island-action]) > :is(svg, .reaction-glyph) {
+    opacity: var(--island-glyph-opacity, .8);
+  }
+  .island-root [data-island-control='glyph']:enabled:is(:hover, :focus-visible) {
+    --island-glyph-opacity: 1;
+  }
+  .island-root [data-island-control='glyph']:enabled:active {
+    --island-glyph-opacity: .72;
+  }
+}
+.island-root button[data-island-control='glyph'][aria-pressed='true'] { color: var(--island-selected-ink, var(--island-track-action-ink)); }
 .island-root .reaction-button--like { --island-selected-ink: var(--island-track-action-ink); }
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
   .island-root[data-interface-theme='glass'] button.reaction-button--like[aria-pressed='false']:enabled {
@@ -91,28 +106,6 @@
 .island-surface button[data-island-control='plain']:enabled:active { opacity: .68; }
 
 .island-root[data-interface-theme='glass'] .artwork-play-button { position: absolute; z-index: 1; opacity: 1; }
-.island-root[data-interface-theme='glass'] button.play-button {
-  color: var(--island-glass-ink);
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-/* Keep the album visible outside the transport glyph. Its editor controls
-   affect this small lens; the full-size button remains the pointer target. */
-@media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
-  .island-root[data-interface-theme='glass']:not([data-reduced-transparency='true'], [data-native-backdrop='unavailable'])
-    .play-button::before {
-    content: '';
-    position: absolute;
-    inset: 14%;
-    border-radius: var(--radius-round);
-    background: var(--island-transport-fill, transparent);
-    box-shadow: var(--island-transport-rim, none);
-    backdrop-filter: var(--island-control-filter, none);
-    pointer-events: none;
-  }
-  .island-root[data-interface-theme='glass'] .playback-morph { position: relative; }
-}
 .island-root[data-interface-theme='glass'] .play-button:enabled:active { opacity: .78; }
 
 @media (hover: hover) {
@@ -122,7 +115,6 @@
     --island-lens-state: color-mix(in srgb, var(--island-lens-fill) 82%, var(--island-lens-hover-tint));
     --island-lens-sheen: var(--island-lens-hover-sheen);
   }
-  .island-root[data-interface-theme='glass'] .reaction-button:hover { transform: none; }
 }
 :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] [data-island-control]:not([data-island-control='glyph'], [data-island-control='plain']):enabled:active {
   --island-lens-state: color-mix(in srgb, var(--island-lens-fill) 70%, var(--island-lens-pressed-tint));
@@ -141,7 +133,10 @@
 
 @media (forced-colors: active) {
   :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] button[data-island-control] { color: ButtonText; }
-  :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] button[data-island-control]:not([data-island-control='glyph'], [data-island-control='plain']) {
+  .island-root :is([data-island-action], .artwork-play-button) > svg { filter: none; }
+  :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] button[data-island-control]:not([data-island-control='glyph'], [data-island-control='plain']),
+  .island-root button[data-island-action][data-island-control] {
+    color: ButtonText;
     background: ButtonFace;
     box-shadow: inset 0 0 0 1px ButtonText;
     backdrop-filter: none;
@@ -153,25 +148,4 @@
   }
   :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] [data-island-control]:focus-visible { outline: 2px solid ButtonText; }
   :is(.island-root, .dictation-overlay)[data-interface-theme='glass'] [data-island-control]:disabled { color: GrayText; opacity: 1; }
-}
-@media (forced-colors: none) {
-  .island-root[data-interface-theme='glass'] button[data-island-control='floating']:hover {
-    color: var(--island-glass-ink);
-  }
-  .island-root[data-interface-theme='glass'][data-native-backdrop='unavailable'] [data-island-control='floating'] {
-    background: var(--glass-island-opaque);
-    backdrop-filter: none;
-  }
-  .island-root[data-interface-theme='glass'][data-native-backdrop='unavailable'] [data-island-control='floating']:enabled:hover {
-    background: color-mix(in srgb, var(--glass-island-opaque) 86%, white);
-  }
-  .island-root[data-interface-theme='glass'][data-native-backdrop='unavailable'] [data-island-control='floating']:enabled:active {
-    background: color-mix(in srgb, var(--glass-island-opaque) 80%, black);
-  }
-}
-@media (prefers-contrast: more) and (forced-colors: none) {
-  .island-root[data-interface-theme='glass'] [data-island-control='floating'] {
-    background: var(--glass-island-opaque);
-    backdrop-filter: none;
-  }
 }

@@ -37,7 +37,8 @@ import {
 } from './overlayWindow'
 import { transitionOverlay, type OverlayTransition } from './overlayTransition'
 import { IslandTopIndicator } from './IslandTopIndicator'
-import { artworkCssColors, progressFillColor, readArtworkPalette, type ArtworkPalette } from './artworkPalette'
+import { progressFillColor } from '../../shared/lib/accentTheme'
+import { artworkCssColors, readArtworkPalette, type ArtworkPalette } from './artworkPalette'
 import { HoverCoach } from './HoverCoach'
 import { LocalServersPanel } from './LocalServersPanel'
 import { LatestDictationPanel } from './LatestDictationPanel'
@@ -179,7 +180,7 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
   }, [glassMode, uiPrefs.desktopLens, reducedMotion])
   const glassBackdrop = usesGlassMaterial(config) && !reducedTransparency
   const nativeBackdrop = useNativeBackdrop(overlay, glassBackdrop,
-    '.island-surface, [data-island-control="floating"]', glassMaterial.frost / 100, advanced.regionFrostKey, desktopLens,
+    '.island-surface', glassMaterial.frost / 100, advanced.regionFrostKey, desktopLens,
     windowPhase === 'opening' || windowPhase === 'open' || (windowPhase === 'collapsed' && edgeContact)
       ? advanced.nativeBodyFrost : undefined)
   const ambientRef = useRef<HTMLSpanElement>(null)
@@ -1093,7 +1094,6 @@ export function OverlayShell({ app, usage, localServers, latestDictation }: Over
             ) : null}
             </div>
 
-            {/* Outside scale() so mix-blend-mode: difference can see past the card. */}
             {(['left', 'right'] as const).map((side) => islandLayout.zones[side].length > 0 ? (
               <aside key={side} className={`island-usage-rail island-usage-rail--${side}`} aria-label={t('settings.usage')}>
                 <UsageStatusChip snapshot={usage?.snapshot ?? null} enabledProviders={islandLayout.zones[side]} compact={usageCompact} locale={locale} />

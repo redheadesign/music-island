@@ -41,5 +41,5 @@ export function PlaybackModeButton({ kind, active = false, repeatMode = 'off', d
   const ru = locale === 'ru'
   const pressed = kind === 'shuffle' ? active : repeatMode !== 'off'
   const label = kind === 'shuffle' ? ru ? 'Перемешать' : 'Shuffle' : repeatMode === 'one' ? ru ? 'Повтор трека' : 'Repeat track' : ru ? 'Повтор' : 'Repeat'
-  return <button type="button" data-island-control="button" className={`reaction-button playback-mode-button${pressed ? ' reaction-button--active' : ''}`} aria-label={label} title={disabled ? ru ? 'Недоступно в этом плеере' : 'Unavailable in this player' : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>{kind === 'shuffle' ? <Shuffle /> : repeatMode === 'one' ? <Repeat1 /> : <Repeat />}{pressed ? <span className="playback-mode-button__dot" aria-hidden="true" /> : null}</button>
+  return <button type="button" data-island-control="glyph" className={`reaction-button playback-mode-button${pressed ? ' reaction-button--active' : ''}`} aria-label={label} title={disabled ? ru ? 'Недоступно в этом плеере' : 'Unavailable in this player' : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>{kind === 'shuffle' ? <Shuffle /> : repeatMode === 'one' ? <Repeat1 /> : <Repeat />}{pressed ? <span className="playback-mode-button__dot" aria-hidden="true" /> : null}</button>
 }

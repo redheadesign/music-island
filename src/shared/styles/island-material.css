@@ -94,10 +94,6 @@
   --island-lens-hover-sheen: var(--glass-selection-sheen);
   --island-cover-primary: #a8a9ac;
   --island-cover-secondary: #777a80;
-  --island-progress-neutral: #696b71;
-  --island-progress-art: color-mix(in srgb, var(--artwork-progress-color, var(--island-progress-neutral)) 84%, var(--island-progress-neutral));
-  --island-progress-start: color-mix(in srgb, var(--island-progress-art), white var(--island-progress-white, 0%));
-  --island-progress-end: color-mix(in srgb, var(--island-progress-start) 96%, var(--island-progress-neutral));
   --island-particle-ink: color-mix(in srgb, var(--island-cover-primary) 65%, #fff);
   --island-particle-soft-ink: color-mix(in srgb, var(--island-cover-secondary) 52%, #fff);
   --island-glass-ink: var(--fg-on-glass);
@@ -253,26 +249,26 @@
   16%, 66% { opacity: var(--particle-brightness, .65); }
   100% { opacity: 0; transform: translateY(calc(var(--particle-fall) * var(--particle-distance, 1))); }
 }
-.island-root[data-interface-theme='glass'] .progress-fill {
+.island-root .progress-fill {
   background: linear-gradient(90deg,
     color-mix(in srgb, var(--island-progress-start), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)),
     color-mix(in srgb, var(--island-progress-end), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)));
   box-shadow: inset -1px 0 rgb(255 255 255 / .18);
 }
-.island-root[data-interface-theme='glass'] .progress-content {
-  color: var(--island-glass-ink);
+.island-root .progress-content {
+  color: var(--island-glass-ink, white);
 }
 @media (forced-colors: active) {
-  .island-root[data-interface-theme='glass'] .progress-fill {
+  .island-root .progress-fill {
     background: ButtonFace;
     box-shadow: inset 0 0 0 2px Highlight;
     forced-color-adjust: none;
   }
 }
-.island-root[data-interface-theme='glass'] .collapsed-progress__fill {
+.island-root .collapsed-progress__fill {
   background: linear-gradient(90deg,
-    color-mix(in srgb, var(--island-particle-soft-ink), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)),
-    color-mix(in srgb, var(--island-particle-ink), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)));
+    color-mix(in srgb, var(--accent), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)),
+    color-mix(in srgb, var(--accent-soft), var(--progress-fill-tone, white) var(--progress-fill-tone-weight, 0%)));
 }
 
 /* Keep the cue flush with the top edge as the existing hover pressure builds. */

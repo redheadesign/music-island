@@ -160,7 +160,6 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(143, 184, 255, 0.45), rgba(255, 255, 255, 0.7));
   transform-origin: left center;
   transition: transform calc(var(--motion-unit) * 30) linear;
 }
@@ -376,7 +375,6 @@
   pointer-events: auto;
   flex-direction: column;
   gap: calc(var(--space-2) * var(--actions-scale, var(--island-scale, 1)));
-  /* No transform/isolation here — they trap mix-blend-mode away from the desktop. */
   transition: opacity calc(var(--motion-unit) * 8) ease;
 }
 
@@ -428,24 +426,14 @@
   place-items: center;
   border-radius: var(--radius-pill);
   color: var(--text-primary);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.045)),
-    radial-gradient(circle at 28% 14%, rgba(var(--artwork-primary), 0.28), transparent 62%),
-    rgba(var(--artwork-secondary), 0.16),
-    rgba(255, 255, 255, 0.06);
+  background: none;
   cursor: pointer;
   transition:
-    background calc(var(--motion-unit) * 7) ease,
     color calc(var(--motion-unit) * 7) ease,
     opacity calc(var(--motion-unit) * 7) ease;
 }
 
 .icon-button:hover {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.075)),
-    radial-gradient(circle at 28% 14%, rgba(var(--artwork-primary), 0.36), transparent 62%),
-    rgba(var(--artwork-secondary), 0.22),
-    rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 1);
 }
 
@@ -455,33 +443,18 @@
   height: calc(var(--island-action-size) * var(--actions-scale, var(--island-scale, 1)));
 }
 
-.island-root button[data-island-control='floating'] {
-  color: #ffffff;
-  background: transparent;
-  mix-blend-mode: difference;
-}
-
-.island-root button[data-island-control='floating']:hover {
+.island-root button[data-island-action] {
   color: #ffffff;
 }
 
 .island-actions .icon-button svg {
   width: calc(16px * var(--actions-scale, var(--island-scale, 1)));
   height: calc(16px * var(--actions-scale, var(--island-scale, 1)));
-  opacity: 1;
   color: inherit;
 }
 
-.island-root [data-island-control='floating'] svg {
-  /* Halo when WebView treats transparent backdrop as black (difference alone fails). */
-  filter:
-    drop-shadow(0 0 0.8px #fff)
-    drop-shadow(0 0 1.2px #000);
+.island-root [data-island-action] svg {
   transition: opacity calc(var(--motion-unit) * 7) ease;
-}
-
-.island-actions .icon-button:hover svg {
-  opacity: 1;
 }
 
 /* Post-intro hover coach (#28) */
@@ -652,19 +625,12 @@
   width: 48px;
   height: 48px;
   color: rgba(255, 255, 255, 0.98);
-  background:
-    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.52), rgba(0, 0, 0, 0.68));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
   opacity: 0.92;
   transform: translate(-50%, -50%);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 
 .artwork-play-button:hover {
   color: rgba(255, 255, 255, 1);
-  background:
-    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.58), rgba(0, 0, 0, 0.76));
   opacity: 1;
 }
 
@@ -715,25 +681,21 @@
 .media-button {
   width: 46px;
   height: 46px;
-  color: rgba(255, 255, 255, 0.42);
-  background: transparent;
+  color: rgba(255, 255, 255, 0.58);
 }
 
 .media-button:hover {
   color: rgba(255, 255, 255, 0.78);
-  background: transparent;
 }
 
-.media-controls .play-button {
+.media-controls .play-button:not(.artwork-play-button) {
   width: 46px;
   height: 46px;
   color: rgba(255, 255, 255, 0.58);
-  background: rgba(255, 255, 255, 0.075);
 }
 
 .media-controls .play-button:hover {
   color: rgba(255, 255, 255, 0.96);
-  background: rgba(255, 255, 255, 0.12);
 }
 
 .progress-row {
@@ -759,25 +721,13 @@
   place-items: center;
   border-radius: var(--radius-round);
   color: rgba(255, 255, 255, 0.58);
-  background: rgba(255, 255, 255, 0.075);
+  background: none;
   cursor: pointer;
-  transition: color calc(var(--motion-unit) * 8) ease, background calc(var(--motion-unit) * 8) ease, transform calc(var(--motion-unit) * 8) ease;
+  transition: color calc(var(--motion-unit) * 8) ease;
 }
 
 .reaction-button:hover {
   color: rgba(255, 255, 255, 0.94);
-  background: rgba(255, 255, 255, 0.13);
-  transform: scale(1.04);
-}
-
-.reaction-button--active {
-  color: #fff;
-  background: rgba(var(--artwork-primary), 0.48);
-}
-
-.reaction-button--like.reaction-button--active {
-  color: var(--island-track-action-ink, var(--accent));
-  background: rgba(255, 255, 255, 0.13);
 }
 
 .reaction-button:disabled {
@@ -822,9 +772,6 @@
   width: calc(var(--progress, 0) * 100%);
   height: 100%;
   border-radius: inherit;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.22)),
-    rgba(var(--artwork-primary), 0.54);
   transition: width calc(var(--motion-unit) * 45) linear;
 }
 
@@ -2281,181 +2228,6 @@
 .health-row--degraded svg,
 .health-row--unavailable svg {
   color: #ffc978;
-}
-
-.accent-picker {
-  position: relative;
-  display: grid;
-  gap: var(--space-2-5);
-  padding: var(--space-half) 0 var(--space-1-5);
-}
-
-.accent-picker__copy strong {
-  font-size: calc(var(--type-unit) * 13.5);
-}
-
-.accent-picker__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.accent-picker__swatch {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: calc(var(--radius-unit) * 2.5);
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-  transition: transform calc(var(--motion-unit) * 7) ease, box-shadow calc(var(--motion-unit) * 7) ease;
-}
-
-.accent-picker__swatch:hover {
-  transform: translateY(-1px);
-}
-
-.accent-picker__swatch--active {
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.9),
-    0 0 0 4px color-mix(in srgb, var(--accent, #f76100) 70%, transparent);
-}
-
-.accent-picker__custom {
-  display: grid;
-  place-items: center;
-  color: var(--text-primary, #fff);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.accent-picker__custom svg {
-  opacity: 0.92;
-}
-
-.accent-picker__panel {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: calc(var(--radius-unit) * 3.5);
-  background: rgba(22, 22, 26, 0.96);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 18px 40px rgba(0, 0, 0, 0.45);
-}
-
-.accent-picker__sv {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1.35 / 1;
-  border-radius: var(--radius-md);
-  cursor: crosshair;
-  touch-action: none;
-  background-image:
-    linear-gradient(to top, #000, transparent),
-    linear-gradient(to right, #fff, transparent);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-
-.accent-picker__sv-thumb {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-round);
-  border: 2px solid #fff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.accent-picker__hue {
-  position: relative;
-  height: 12px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  touch-action: none;
-  background: linear-gradient(
-    90deg,
-    #f00 0%,
-    #ff0 17%,
-    #0f0 33%,
-    #0ff 50%,
-    #00f 67%,
-    #f0f 83%,
-    #f00 100%
-  );
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-
-.accent-picker__hue-thumb {
-  position: absolute;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-round);
-  background: #fff;
-  border: 2px solid rgba(0, 0, 0, 0.25);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.accent-picker__meta {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2-5);
-}
-
-.accent-picker__preview {
-  width: 28px;
-  height: 28px;
-  border-radius: calc(var(--radius-unit) * 2.5);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-}
-
-.accent-picker__hex {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-small);
-  letter-spacing: calc(var(--tracking-unit) * 0.04);
-}
-
-.accent-picker__hex input {
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding: 0 var(--space-2-5);
-  border: 0;
-  border-radius: calc(var(--radius-unit) * 2.5);
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-primary, #fff);
-  font: inherit;
-  font-size: var(--text-label);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: calc(var(--tracking-unit) * 0.04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-
-.accent-picker__hex input:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #f76100) 70%, transparent);
-}
-
-.accent-picker__done {
-  height: 32px;
-  padding: 0 var(--space-3-5);
-  border: 0;
-  border-radius: calc(var(--radius-unit) * 2.5);
-  cursor: pointer;
-  background: var(--accent, #f76100);
-  color: var(--accent-ink, #1a1410);
-  font: inherit;
-  font-size: calc(var(--type-unit) * 12.5);
-  font-weight: var(--weight-heading);
 }
 
 @media (max-width: 720px) {

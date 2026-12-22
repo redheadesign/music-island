@@ -166,11 +166,12 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const SystemVolume: Story = {
   name: 'Системная громкость в компактном ряду',
+  globals: { interfaceTheme: 'glass' },
   render: function VolumePreview(args, { globals }) {
     const [volume, setVolume] = useState(63)
     const [muted, setMuted] = useState(false)
     const locale = globals.locale === 'en' ? 'en' : 'ru'
-    const layout = normalizeIslandLayout({ version: 4, zones: { player: ['transport', 'progress', 'volume'] } })
+    const layout = args.layout ?? normalizeIslandLayout({ version: 4, zones: { player: ['transport', 'progress', 'volume'] } })
     return <div className="island-root" data-interface-theme={globals.interfaceTheme ?? 'glass'}>
       <div className="island-card island-surface" style={{ width: '100%' }}>
         <MusicModule {...args} locale={locale} layout={layout} systemVolume={<SystemVolumeControl locale={locale}
@@ -181,12 +182,19 @@ export const SystemVolume: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const button = canvas.getByRole('button', { name: /Mute system sound|Выключить системный звук/i })
-    await userEvent.hover(button)
     const slider = await canvas.findByRole('slider', { name: /System volume|Системная громкость/i })
+    const start = slider.getBoundingClientRect()
+    await userEvent.hover(button)
     const bounds = canvasElement.querySelector('.music-module')!.getBoundingClientRect()
     const rect = slider.getBoundingClientRect()
+    await expect(rect.left).toBeCloseTo(start.left)
+    await expect(rect.width).toBeGreaterThan(44)
+    await expect(getComputedStyle(slider.parentElement!).position).toBe('static')
+    await expect(getComputedStyle(slider.parentElement!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
     await expect(rect.left).toBeGreaterThanOrEqual(bounds.left - 1)
     await expect(rect.right).toBeLessThanOrEqual(bounds.right + 1)
+    const seek = canvasElement.querySelector('.progress-track')!.getBoundingClientRect()
+    await expect(rect.left >= seek.right || rect.right <= seek.left || rect.top >= seek.bottom || rect.bottom <= seek.top).toBe(true)
     await fireEvent.change(slider, { target: { value: '81' } })
     await expect(slider).toHaveValue('81')
     await userEvent.click(button)
@@ -195,13 +203,17 @@ export const SystemVolume: Story = {
     await expect(slider).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expect(button).toHaveFocus()
-    await expect(slider).not.toBeInTheDocument()
     await userEvent.unhover(button)
-    await userEvent.hover(button)
-    const revealed = await canvas.findByRole('slider', { name: /System volume|Системная громкость/i })
-    await waitFor(() => expect(getComputedStyle(revealed.parentElement!).opacity).toBe('1'))
-    await expect(revealed).toBeVisible()
+    await expect(slider).toBeVisible()
+    await userEvent.keyboard('{ArrowDown}')
+    await expect(slider).toHaveFocus()
   },
+}
+export const LowerRowVolume: Story = {
+  ...SystemVolume, name: 'Светлое стекло · громкость слева во втором ряду',
+  globals: { interfaceTheme: 'glass-light' },
+  parameters: { workshop: { width: 400 } },
+  args: { layout: normalizeIslandLayout({ version: 4, zones: { player: ['previous', 'artwork', 'next'], playerLower: ['volume', 'progress', 'like'] } }) },
 }
 export const Playing: Story = { name: 'Воспроизведение' }
 export const Paused: Story = {

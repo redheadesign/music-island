@@ -9,8 +9,7 @@ const meta = {
   tags: ['autodocs'],
   args: {
     value: '#f76100',
-    label: 'Цвет акцента',
-    customLabel: 'Свой цвет',
+    label: 'Свой цвет',
     onChange: fn().mockName('accent.change'),
   },
   parameters: { workshop: { width: 480, height: 560 } },

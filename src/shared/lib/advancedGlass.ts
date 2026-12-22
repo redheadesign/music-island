@@ -57,7 +57,7 @@ export function getSurfaceDefaults(id: GlassSurfaceId, base: Pick<GlassMaterial,
   const paint = getInterfaceThemeDefinition(theme).roles ?? {}
   const pigments: Partial<Record<GlassSurfaceId, string>> = {
     buttons: paint['--island-button-pigment'], dictationActions: paint['--island-button-pigment'],
-    progressTrack: paint['--island-track-pigment'], transport: paint['--island-transport-pigment'],
+    progressTrack: paint['--island-track-pigment'],
     progressFill: '#696b71',
   }
   let transparency = base.transparency
@@ -82,7 +82,7 @@ const plate = ['frost', 'transparency', 'background', 'text'] as const
 const control = [...optics, 'rim', 'transparency', 'parallax', 'highlight', 'edge', 'background', 'text'] as const
 export const GLASS_SURFACE_FIELDS: Record<GlassSurfaceId, readonly (keyof GlassSurfaceSettings)[]> = {
   body: ['frost', 'transparency', 'background', 'text'],
-  transport: control, buttons: control, usage: plate, localServers: plate, latestDictation: plate,
+  transport: ['text'], buttons: control, usage: plate, localServers: plate, latestDictation: plate,
   notices: plate, progressTrack: [...control, 'height', 'radius', 'textSize'],
   progressFill: ['radius', 'brightness'],
   dictation: ['bend', 'dispersion', ...plate], dictationActions: control,
@@ -105,8 +105,8 @@ export function normalizeAdvancedGlass(value: unknown): AdvancedGlassOverrides {
   const result: AdvancedGlassOverrides = {}
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result
   const groups = value as Record<string, unknown>
-  // Play/pause retains the original transport settings. A saved shared
-  // material takes precedence over the old button-specific overrides.
+  // Old play/pause lens fields are ignored. Its icon color still applies.
+  // A saved shared material takes precedence over old button-specific overrides.
   const buttons = groups.buttons ?? Object.assign({}, groups.seek, groups.modes, groups.volume, groups.actions, groups.reactions)
   for (const group of GLASS_SURFACE_IDS) {
     const raw = group === 'buttons' ? buttons : groups[group]

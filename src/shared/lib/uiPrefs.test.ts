@@ -68,15 +68,15 @@ describe('interface color palette', () => {
     const config = { ...configWithUi({ interfacePalette: 'removed-preset' }), appearance: { accentColor: '#ad5242' } } as AppConfig
     expect(getInterfacePalette(config)).toBe('custom')
     expect(getInterfacePaletteStyle(config)['--accent']).toBe('#ad5242')
-    expect(getInterfacePaletteStyle(config)['--palette-primary']).toBe('initial')
+    expect(getInterfacePaletteStyle(config)['--island-progress-primary']).toMatch(/^#[a-f0-9]{6}$/)
   })
 
   it('remembers the palette across materials and restores the custom accent when requested', () => {
     const base = { ...configWithUi(), appearance: { accentColor: '#ad5242' } } as AppConfig
     const config = withUiPrefs(base, { interfaceTheme: 'glass', interfacePalette: 'ocean' })
     expect(getInterfacePaletteStyle(config)).toMatchObject({
-      '--palette-primary': '#70b9ee',
-      '--palette-secondary': '#5bd0d6',
+      '--accent': '#70b9ee',
+      '--accent-soft': '#5bd0d6',
     })
     const classic = withUiPrefs(config, { interfaceTheme: 'classic' })
     expect(getInterfacePalette(classic)).toBe('ocean')
