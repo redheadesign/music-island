@@ -4,7 +4,7 @@ Control music from the top edge of your Windows desktop and type with your voice
 
 **3.3.1** · Windows 10/11 · [GPL-3.0-or-later](LICENSE) · local-first · no telemetry
 
-[**Download the latest published version**](https://github.com/redheadesign/music-island/releases/latest) · [Website](https://music-island.space/) · [What's new](CHANGELOG.md) · [Component workshop](docs/STORYBOOK.md)
+[**Download the latest published version**](https://github.com/redheadesign/music-island/releases/latest) · [Website](https://music-island.space/) · [What's new](CHANGELOG.md) · [Component workshop](docs/STORYBOOK.md) · [Support the project](https://donatex.gg/donate/redheadesign)
 
 ### Music Island 3.0 in 46 seconds
 
