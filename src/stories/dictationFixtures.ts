@@ -1,5 +1,6 @@
-// Fixed data from the pinned Handy catalog; no network requests.
+// Fixed data from the pinned model catalogs; no network requests.
 import type { AppSettings, ModelInfo } from '../shared/lib/dictationTypes'
+import tinyAsrManifest from '../../src-tauri/crates/handy-core/src/catalog/tinyasr-packs.json'
 export const dictationSettings: AppSettings = {
   "selected_model": "handy-computer/whisper-small-gguf/whisper-small-Q8_0.gguf",
   "bindings": {
@@ -379,6 +380,25 @@ export const gigaamV4Compact: ModelInfo = {
   engine_type: 'GigaAMZapformerCompact',
   supports_streaming: false,
 }
+
+export const tinyAsrPacks: ModelInfo[] = tinyAsrManifest.packs.map(({ pack, languages, size_bytes, sha256 }) => ({
+  ...gigaamV4Compact,
+  id: `tinyasr-${pack}`,
+  name: `TinyASR ${pack.toUpperCase().split('-').join(' / ')}`,
+  description: 'Telegram TinyASR',
+  filename: `tinyasr-${pack}.tzf.gz`,
+  source: { Url: { url: `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${tinyAsrManifest.revision}/models/${pack}.tzf.gz`, sha256 } },
+  size_mb: Math.ceil(size_bytes / 1024 ** 2),
+  size_bytes,
+  engine_type: 'TinyAsr',
+  is_directory: false,
+  is_recommended: true,
+  supported_languages: languages,
+  supports_language_selection: languages.length > 1,
+  supports_language_detection: languages.length > 1,
+}))
+export const tinyAsr = tinyAsrPacks.find(pack => pack.id === 'tinyasr-en-ru-uk')!
+export const tinyAsrFrench = tinyAsrPacks.find(pack => pack.id === 'tinyasr-fr-de')!
 
 export const parakeetEnglish: ModelInfo = {
   "id": "handy-computer/parakeet-unified-en-0.6b-gguf/parakeet-unified-en-0.6b-Q8_0.gguf",

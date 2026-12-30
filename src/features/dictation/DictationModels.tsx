@@ -4,18 +4,19 @@ import type { ModelInfo } from '../../shared/lib/dictationTypes'
 import { openExternalUrl } from '../../app/tauriApi'
 import { FolderOpen, Funnel } from '../../shared/ui/SettingsIcons'
 import { Button, Notice, Input, SearchField, SettingsIconButton, Switch } from '../../shared/ui/SettingsControls'
-import { ActionMenu } from '../../shared/ui/Select'
+import { ActionMenu, Select } from '../../shared/ui/Select'
 import { Modal } from '../../shared/ui/Modal'
 import { ModelCard } from './ModelCard'
 import { HandyImport } from './HandyImport'
 import { SettingsDisclosure } from '../../shared/ui/SettingsDisclosure'
-import { catalogLanguages, formatDownloadBytes, gigaamCompactId, gigaamStreamingId, groupModels, modelDownloadSize, modelNotice } from './modelCatalog'
+import { catalogLanguages, formatDownloadBytes, gigaamCompactId, gigaamStreamingId, groupModels, modelDownloadSize, modelLanguages, modelNotice } from './modelCatalog'
 import './DictationModelsLead.css'
 
 export function DictationModels({ controller: c, locale }: { controller: DictationController; locale: 'ru' | 'en' }) {
   const ru = locale === 'ru'
   const [query, setQuery] = useState('')
   const [previewStreaming, setPreviewStreaming] = useState<boolean | null>(null)
+  const [previewTinyAsr, setPreviewTinyAsr] = useState('')
   const [languageFilter, setLanguageFilter] = useState<{ locale: 'ru' | 'en'; codes: string[] }>(() => ({ locale, codes: [locale] }))
   const [confirmation, setConfirmation] = useState<{ model: ModelInfo; action: 'download' | 'delete' } | null>(null)
   const [custom, setCustom] = useState(false)
@@ -38,10 +39,10 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
   const featured = activeModel ?? groups.installed[0] ?? groups.catalog[0]
   const installed = groups.installed.filter(model => model.id !== featured?.id)
   const catalog = groups.catalog.filter(model => model.id !== featured?.id)
-  const toggleLanguage = (code: string) => setLanguageFilter(current => {
-    const codes = current.locale === locale ? current.codes : [locale]
-    return { locale, codes: codes.includes(code) ? codes.filter(language => language !== code) : [...codes, code] }
-  })
+  const toggleLanguage = (code: string) => {
+    setPreviewTinyAsr('')
+    setLanguageFilter({ locale, codes: languages.includes(code) ? languages.filter(language => language !== code) : [...languages, code] })
+  }
   const run = (id: string, action: () => Promise<unknown>, after: Parameters<typeof c.run>[2] = 'none') => { void c.run(id, action, after).catch(() => {}) }
   const modelAction = (model: ModelInfo, action: 'download' | 'delete') => {
     setConfirmation(null)
@@ -50,16 +51,26 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
   }
   const renderModel = (entry: ModelInfo) => {
     const family = variants?.representative === entry ? variants : null
-    const pending = family && [family.compact, family.streaming].find(pack => pack.is_downloading || c.busy === `download:${pack.id}`)
-    const model = pending || (family && previewStreaming !== null ? (previewStreaming ? family.streaming : family.compact) : entry)
+    const packs = entry === groups.tinyAsr ? groups.packs : []
+    const pending = (family ? [family.compact, family.streaming] : packs).find(pack => pack.is_downloading || c.busy === `download:${pack.id}`)
+    const model = pending ?? packs.find(pack => pack.id === previewTinyAsr)
+      ?? (family && previewStreaming !== null ? (previewStreaming ? family.streaming : family.compact) : entry)
+    const downloading = model.is_downloading || c.busy === `download:${model.id}`
     return <ModelCard
-      key={family ? gigaamCompactId : model.id}
+      key={family ? gigaamCompactId : entry.id}
       model={model}
       locale={locale}
+      catalogLanguage={groups.catalogLanguage}
+      languageSelector={packs.length > 1 && !downloading ? <Select
+        ariaLabel={ru ? 'Языковой пакет TinyASR' : 'TinyASR language pack'}
+        value={model.id}
+        options={packs.map(pack => ({ value: pack.id, label: modelLanguages(pack, locale) })).sort((a, b) => a.label.localeCompare(b.label, locale))}
+        onChange={setPreviewTinyAsr}
+      /> : null}
       selected={model.id === activeModel?.id}
       recognitionActive={recognitionActive}
       loaded={data.modelStatus?.is_loaded && data.modelStatus.current_model === model.id}
-      downloading={model.is_downloading || c.busy === `download:${model.id}`}
+      downloading={downloading}
       busy={c.busy === `delete:${model.id}` || c.busy === 'select-model'}
       progress={c.progress[model.id]}
       error={errors[model.id]}
@@ -93,7 +104,7 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
     <h2 className="settings-page-heading">{ru ? 'Модели' : 'Models'}</h2>
     {featured ? <div key={featured.id} className="dictation-state-in">{renderModel(featured)}</div> : null}
     <div className="dictation-models__filters">
-      <SearchField value={query} onChange={setQuery} label={ru ? 'Найти модель' : 'Find a model'} clearLabel={ru ? 'Очистить поиск' : 'Clear search'} />
+      <SearchField value={query} onChange={value => { setQuery(value); setPreviewTinyAsr('') }} label={ru ? 'Найти модель' : 'Find a model'} clearLabel={ru ? 'Очистить поиск' : 'Clear search'} />
       <ActionMenu
         label={ru ? 'Фильтр по языкам каталога' : 'Filter catalog by language'}
         size="normal"
@@ -124,6 +135,7 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
     {confirmation ? <Modal label={dialogTitle} onClose={() => setConfirmation(null)}>
       <h3>{dialogTitle}</h3>
       <p>{confirmation.model.name}{confirmation.model.id === gigaamCompactId ? ru ? ' · Компактная' : ' · Compact' : confirmation.model.id === gigaamStreamingId ? ru ? ' · С текстом во время записи' : ' · Live transcription' : ''} · {modelDownloadSize(confirmation.model, locale)}</p>
+      {confirmation.model.engine_type === 'TinyAsr' ? <p>{modelLanguages(confirmation.model, locale)}</p> : null}
       {confirmation.action === 'download' && confirmation.model.id === gigaamStreamingId && variants?.compact.is_downloaded
         ? <p>{ru ? 'Дополнительно скачается' : 'Additional download'} · {extraSize}</p> : null}
       {confirmation.action === 'download' && confirmation.model.id === gigaamCompactId && variants?.streaming.is_downloaded

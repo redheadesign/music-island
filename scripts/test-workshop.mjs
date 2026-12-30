@@ -27,6 +27,8 @@ const criticalStories = [
   'screens-dictation--history-delete-confirmation', 'screens-dictation--custom-model-file',
   'screens-dictationcompute--background-recognition', 'screens-dictationcompute--other-engine',
   'screens-dictation--catalog-cards-narrow', 'screens-dictation--giga-am-download', 'screens-dictation--giga-am-installed', 'screens-dictation--giga-am-reuse',
+  'screens-dictation--tiny-asr-download', 'screens-dictation--tiny-asr-installed', 'screens-dictation--tiny-asr-scripts',
+  'molecules-modelcard--english-model-russian', 'molecules-modelcard--russian-model-english',
   'molecules-modelcard--failed-retry', 'molecules-modelcard--downloading',
   'molecules-modelcard--download', 'molecules-modelcard--compact', 'molecules-modelcard--english', 'molecules-modelcard--unrated',
   'organisms-musicmodule--directional-progress', 'organisms-musicmodule--reduced-motion-progress', 'organisms-musicmodule--seek-gesture',

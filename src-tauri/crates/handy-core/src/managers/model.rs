@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter};
 
 mod download;
 mod gigaam_packs;
+mod tinyasr;
 
 use download::{HttpDownloadOutcome, DOWNLOAD_STALL_TIMEOUT};
 
@@ -37,6 +38,7 @@ pub enum EngineType {
     GigaAM,
     GigaAMZapformer,
     GigaAMZapformerCompact,
+    TinyAsr,
     Canary,
     Cohere,
 }
@@ -47,7 +49,7 @@ pub enum EngineType {
 pub enum ModelSource {
     /// A pinned multi-file Music Island ONNX package installed as one directory.
     GigaAMFiles,
-    /// Direct HTTP download from a URL (current blob.handy.computer hosting).
+    /// Direct HTTP download from a URL, including pinned TinyASR packs.
     Url {
         url: String,
         /// Expected SHA-256 for integrity verification; `None` skips it.
@@ -88,6 +90,18 @@ pub struct ModelInfo {
     pub supports_background_recognition: bool,
     pub supports_streaming: bool, // Whether this model supports live streaming preview (transcribe-cpp)
     pub supports_language_detection: bool, // Whether the model can auto-detect language (gates the "Auto" option)
+}
+
+impl ModelInfo {
+    /// TinyASR keeps the compressed pack as a single file. Scans and shortcut
+    /// handling check only its metadata. The load worker verifies the digest.
+    fn is_complete_at(&self, path: &Path) -> bool {
+        if matches!(self.engine_type, EngineType::TinyAsr) {
+            return fs::symlink_metadata(path)
+                .is_ok_and(|stat| stat.is_file() && Some(stat.len()) == self.size_bytes);
+        }
+        path.exists()
+    }
 }
 
 const CHINESE_LANGUAGE_CODE: &str = "zh";
@@ -295,6 +309,11 @@ pub fn effective_language(
     }
 
     if intent != "auto" {
+        // A pack can list multiple scripts for one language. Keep an exact
+        // selection (sr-Latn, ja-Kana, ...) before trying its base language.
+        if supported_languages.iter().any(|code| code == intent) {
+            return intent.to_string();
+        }
         // Prefer the same base code before considering an equivalence alias. If
         // a future model advertises both `no` and `nb`, an explicit `nb` intent
         // must select `nb`, regardless of capability-list order.
@@ -1174,6 +1193,9 @@ impl ModelManager {
             pack.recover(&models_dir)?;
             available_models.insert(pack.id.clone(), pack.model_info());
         }
+        for model in tinyasr::catalog() {
+            available_models.insert(model.id.clone(), model);
+        }
 
         // Auto-discover custom transcribe-cpp models (.bin / .gguf) in the models directory
         if let Err(e) = Self::discover_custom_transcribe_models(&models_dir, &mut available_models)
@@ -1483,8 +1505,8 @@ impl ModelManager {
                 let model_path = self.models_dir.join(&model.filename);
                 let partial_path = self.models_dir.join(format!("{}.partial", &model.filename));
 
-                model.is_downloaded = model_path.exists();
-                model.is_downloading = false;
+                model.is_downloaded = model.is_complete_at(&model_path);
+                model.is_downloading = downloading_ids.contains(&model.id);
 
                 // Get partial file size if it exists
                 if partial_path.exists() {
@@ -2273,8 +2295,11 @@ impl ModelManager {
             .models_dir
             .join(format!("{}.partial", &model_info.filename));
 
-        // Don't download if complete version already exists
-        if model_path.exists() {
+        // The load worker can mark a full-size TinyASR file unavailable
+        // after a failed digest check. Allow a verified download to replace it.
+        if model_info.is_complete_at(&model_path)
+            && (!matches!(model_info.engine_type, EngineType::TinyAsr) || model_info.is_downloaded)
+        {
             // Clean up any partial file that might exist
             if partial_path.exists() {
                 let _ = fs::remove_file(&partial_path);
@@ -2283,18 +2308,14 @@ impl ModelManager {
             return Ok(());
         }
 
-        // Mark as downloading
-        {
-            let mut models = self.available_models.lock().unwrap();
-            if let Some(model) = models.get_mut(model_id) {
-                model.is_downloading = true;
-            }
-        }
-
-        // Create cancellation token for this download
+        // Only one writer may own a resumable partial and its cancel token.
         let cancel_token = CancellationToken::new();
         {
             let mut flags = self.cancel_flags.lock().unwrap();
+            anyhow::ensure!(
+                !flags.contains_key(model_id),
+                "A download of this model is already running"
+            );
             flags.insert(model_id.to_string(), cancel_token.clone());
         }
 
@@ -2306,15 +2327,18 @@ impl ModelManager {
             model_id: model_id.to_string(),
             disarmed: false,
         };
+        if let Some(model) = self.available_models.lock().unwrap().get_mut(model_id) {
+            model.is_downloading = true;
+        }
 
-        // URL sources carry no authoritative size, so the helper falls back to
-        // the server's content-length for progress and completeness checks.
+        // TinyASR pins compressed sizes. Legacy URLs without an exact size
+        // fall back to the server's content-length.
         match self
             .download_http_resumable(
                 model_id,
                 &url,
                 &partial_path,
-                None,
+                model_info.size_bytes,
                 expected_sha256.as_deref(),
                 &cancel_token,
             )
@@ -2622,6 +2646,15 @@ impl ModelManager {
         let _ = self.app_handle.emit("models-updated", ());
     }
 
+    /// Called only on the load worker, never on a catalog scan or shortcut.
+    pub fn get_verified_model_path(&self, model: &ModelInfo) -> Result<PathBuf> {
+        let path = self.get_model_path(&model.id)?;
+        if matches!(model.engine_type, EngineType::TinyAsr) {
+            tinyasr::verify(model, &path).inspect_err(|_| self.mark_model_unavailable(&model.id))?;
+        }
+        Ok(path)
+    }
+
     pub fn get_model_path(&self, model_id: &str) -> Result<PathBuf> {
         let model_info = self
             .get_model_info(model_id)
@@ -2694,7 +2727,7 @@ impl ModelManager {
             }
             Ok(model_path)
         } else {
-            if !model_path.exists() {
+            if !model_info.is_complete_at(&model_path) {
                 self.mark_model_unavailable(model_id);
                 return Err(anyhow::anyhow!(
                     "Complete model file not found: {}",

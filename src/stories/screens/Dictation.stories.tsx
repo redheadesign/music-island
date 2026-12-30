@@ -3,7 +3,7 @@ import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/tes
 import { DictationSettings } from '../../features/dictation/DictationSettings'
 import type { DictationController } from '../../app/useIslandApp'
 import { dictationApi } from '../mocks/dictationApi'
-import { dictationModels, dictationSettings, gigaamRnnt, gigaamV4, gigaamV4Compact, parakeetEnglish } from '../dictationFixtures'
+import { dictationModels, dictationSettings, gigaamRnnt, gigaamV4, gigaamV4Compact, parakeetEnglish, tinyAsr, tinyAsrFrench, tinyAsrPacks } from '../dictationFixtures'
 import { useState, type ComponentProps } from 'react'
 import { defaultDictationAppearance } from '../../shared/lib/dictationAppearance'
 import { getDefaultConfig } from '../../app/tauriApi'
@@ -34,7 +34,7 @@ function DictationWorkshop({ args }: { args: ComponentProps<typeof DictationSett
     }}
     showLatestMessage={showLatestMessage} onShowLatestMessage={args.onShowLatestMessage ? (checked) => { setShowLatestMessage(checked); args.onShowLatestMessage?.(checked) } : undefined} /></div>
 }
-const controller: DictationController = { enabled: true, api: dictationApi, busy: null, error: null, progress: {}, enable: fn(async () => {}), disable: fn(async () => {}), loadMoreHistory: fn(async () => {}), refresh: fn(async () => {}), run: fn(async (_id, action) => { await action() }), data: { settings: dictationSettings, models: [gigaamRnnt, parakeetEnglish, gigaamV4, gigaamV4Compact, ...dictationModels], history: [], microphones: [{ index: '0', name: 'Microphone (USB Audio)', is_default: true }], path: 'C:\\Users\\User\\AppData\\Roaming\\Music Island\\dictation' } }
+const controller: DictationController = { enabled: true, api: dictationApi, busy: null, error: null, progress: {}, enable: fn(async () => {}), disable: fn(async () => {}), loadMoreHistory: fn(async () => {}), refresh: fn(async () => {}), run: fn(async (_id, action) => { await action() }), data: { settings: dictationSettings, models: [gigaamRnnt, parakeetEnglish, gigaamV4, gigaamV4Compact, ...tinyAsrPacks, ...dictationModels], history: [], microphones: [{ index: '0', name: 'Microphone (USB Audio)', is_default: true }], path: 'C:\\Users\\User\\AppData\\Roaming\\Music Island\\dictation' } }
 const meta = {
   title: 'Screens/Dictation', component: DictationSettings,
   args: { controller, page: 'models', locale: 'ru', onEnable: fn(async () => {}), onPage: fn() },
@@ -44,6 +44,83 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Models: Story = { name: 'Модели · русский язык' }
+const chinese = tinyAsrPacks.find(pack => pack.id === 'tinyasr-zh')!
+export const TinyAsrScripts: Story = {
+  name: 'TinyASR · выбор китайской письменности',
+  args: {
+    page: 'general',
+    controller: {
+      ...controller,
+      data: {
+        ...controller.data!,
+        models: [{ ...chinese, is_downloaded: true }],
+        settings: { ...dictationSettings, selected_model: chinese.id, selected_language: 'zh-Hant' },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const picker = await within(canvasElement).findByRole('button', { name: 'Язык речи' })
+    await expect(picker).toHaveTextContent(new Intl.DisplayNames(['ru'], { type: 'language' }).of('zh-Hant')!)
+  },
+}
+const downloadTinyAsr = fn(dictationApi.downloadModel)
+export const TinyAsrDownload: Story = {
+  name: 'TinyASR · выбор и скачивание языкового пакета',
+  args: {
+    controller: {
+      ...controller,
+      api: { ...dictationApi, downloadModel: downloadTinyAsr },
+      data: { ...controller.data!, models: [gigaamV4, gigaamV4Compact, parakeetEnglish, ...tinyAsrPacks] },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const pack = await canvas.findByRole('article', { name: tinyAsr.name })
+    await expect(canvas.getAllByRole('article')[0]).toBe(pack)
+    await expect(canvas.getAllByRole('article', { name: /TinyASR/ })).toHaveLength(1)
+    await expect(pack).toHaveTextContent('Рекомендовано для русского')
+    await expect(pack).toHaveTextContent('33 МБ')
+    await userEvent.click(within(pack).getByRole('button', { name: 'Языковой пакет TinyASR' }))
+    await expect(body.getAllByRole('option')).toHaveLength(tinyAsrPacks.length)
+    await userEvent.click(body.getByRole('option', { name: 'Французский, немецкий' }))
+    const french = await canvas.findByRole('article', { name: tinyAsrFrench.name })
+    await expect(french).toHaveTextContent('Рекомендовано · Французский')
+    await userEvent.click(within(french).getByRole('button', { name: 'Скачать' }))
+    const dialog = await body.findByRole('dialog', { name: 'Скачать модель?' })
+    await expect(dialog).toHaveTextContent('Французский, немецкий')
+    await expect(dialog).toHaveTextContent('32 МБ')
+    await expect(within(dialog).getByRole('button', { name: 'Условия модели · Apache-2.0' })).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
+    await expect(downloadTinyAsr).toHaveBeenCalledWith(tinyAsrFrench.id)
+  },
+}
+const selectTinyAsr = fn(dictationApi.setActiveModel)
+export const TinyAsrInstalled: Story = {
+  name: 'TinyASR · два пакета установлены, выбрана другая модель',
+  args: {
+    locale: 'en',
+    controller: {
+      ...controller,
+      api: { ...dictationApi, setActiveModel: selectTinyAsr },
+      data: {
+        ...controller.data!,
+        models: [tinyAsr, tinyAsrFrench, gigaamV4Compact].map(model => ({ ...model, is_downloaded: true })),
+        settings: { ...dictationSettings, selected_model: gigaamV4Compact.id },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const cards = await canvas.findAllByRole('article')
+    await expect(cards[0]).toHaveTextContent('Selected')
+    await expect(cards[0]).toHaveAccessibleName(gigaamV4Compact.name)
+    await expect(cards[1]).toHaveTextContent('Recommended for English')
+    const french = within(canvas.getByRole('article', { name: tinyAsrFrench.name }))
+    await userEvent.click(french.getByRole('button', { name: 'Use model' }))
+    await expect(selectTinyAsr).toHaveBeenCalledWith(tinyAsrFrench.id)
+  },
+}
 const downloadGigaam = fn(dictationApi.downloadModel)
 export const GigaAMDownload: Story = {
   name: 'Потоковая модель GigaAM-v4 в каталоге',
@@ -61,7 +138,7 @@ export const GigaAMDownload: Story = {
     const canvas = within(canvasElement)
     const card = await canvas.findByRole('article', { name: gigaamV4.name })
     await expect(canvas.getAllByRole('article')[0]).toBe(card)
-    await waitFor(() => expect(within(card).getByText('Рекомендовано для русского')).toBeVisible())
+    await expect(within(card).queryByText(/Рекомендовано/)).not.toBeInTheDocument()
     await expect(within(canvas.getByRole('article', { name: gigaamRnnt.name })).queryByText('Рекомендовано для русского')).not.toBeInTheDocument()
     const live = within(card).getByRole('switch', { name: 'Версия с текстом во время записи' })
     await expect(live).not.toBeChecked()

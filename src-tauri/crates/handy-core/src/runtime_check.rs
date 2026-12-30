@@ -18,7 +18,7 @@ pub fn run(
     let engine_kind = engine.unwrap_or("TranscribeCpp");
     if !matches!(
         engine_kind,
-        "TranscribeCpp" | "GigaAMZapformer" | "GigaAMZapformerCompact"
+        "TranscribeCpp" | "GigaAMZapformer" | "GigaAMZapformerCompact" | "TinyAsr"
     ) {
         bail!("Unsupported probe engine");
     }
@@ -67,6 +67,7 @@ pub fn run(
         report["backend"] = json!(engine.capabilities.backend);
         report["engine"] = json!(engine_kind);
         report["supportsStreaming"] = json!(engine.capabilities.streaming);
+        report["languages"] = json!(engine.capabilities.languages);
         let options = crate::runtime::RunOptions {
             language: language
                 .filter(|language| *language != "auto")

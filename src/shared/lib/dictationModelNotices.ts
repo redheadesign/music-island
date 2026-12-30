@@ -1,5 +1,9 @@
 // Pinned upstream model declarations. Each model retains its own license.
 export const dictationModelNotices: Record<string, { license: string; url: string }> = {
+  "TelegramMessenger/TinyASR": {
+    "license": "Apache-2.0",
+    "url": "https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+  },
   "gigaam-v4-rnnt": {
     "license": "MIT",
     "url": "https://huggingface.co/ai-sage/GigaAM-v4/tree/9fe3ebf50c9e0cce5eed60d546938632238b6a96"

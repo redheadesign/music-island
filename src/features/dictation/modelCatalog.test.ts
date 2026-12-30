@@ -1,7 +1,54 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelInfo } from '../../shared/lib/dictationTypes'
-import { catalogLanguages, groupModels, modelNotice } from './modelCatalog'
+import { tinyAsr, tinyAsrFrench, tinyAsrPacks } from '../../stories/dictationFixtures'
+import { catalogLanguages, groupModels, modelDownloadSize, modelLanguages, modelNotice, modelRecommendation } from './modelCatalog'
 const model = (id: string, installed: boolean, languages: string[] = []): ModelInfo => ({ id, name: id, description: '', is_downloaded: installed, supported_languages: languages } as ModelInfo)
+describe('TinyASR language packs', () => {
+  const languages = [...new Set(tinyAsrPacks.flatMap(pack => pack.supported_languages))]
+  const other = { ...model('alternative', false, [...languages, 'no', 'cy']), is_recommended: true }
+  const models = [other, ...tinyAsrPacks]
+
+  it('recommends a matching pack before alternatives for every supported language', () => {
+    expect(tinyAsrPacks).toHaveLength(38)
+    const names = new Intl.DisplayNames(['en'], { type: 'language' })
+    for (const language of languages) {
+      const { catalog, tinyAsr: pack } = groupModels(models, undefined, '', [language], 'en')
+      expect(pack?.supported_languages).toContain(language)
+      expect(catalog).toEqual([pack, other])
+      expect(modelRecommendation(pack!, 'en', language)).toBe(`Recommended for ${names.of(language)}`)
+      expect(modelLanguages(pack!, 'en')).toContain(names.of(language))
+    }
+    expect(groupModels(models, undefined, '', ['no']).tinyAsr?.supported_languages).toContain('nb')
+    expect(groupModels(models, undefined, '', ['cy']).catalog).toEqual([other])
+    expect(modelRecommendation(other, 'en', 'cy')).toBeNull()
+  })
+
+  it('groups the downloads in one card and follows the last checked language in either interface', () => {
+    for (const locale of ['ru', 'en'] as const) {
+      const groups = groupModels(models, undefined, '', [], locale)
+      expect(groups.catalog).toEqual([tinyAsr, other])
+      expect(groups.packs).toHaveLength(tinyAsrPacks.length)
+      expect(groupModels(models, undefined, '', ['ru', 'de'], locale).catalog).toEqual([tinyAsrFrench, other])
+      expect(groupModels(models, undefined, '', ['uk'], locale).catalog[0]).toBe(tinyAsr)
+    }
+    expect(groupModels(models, undefined, 'немецкий', [], 'ru').catalog).toEqual([tinyAsrFrench])
+    expect(modelDownloadSize(tinyAsr, 'en')).toBe('33 MB')
+    expect(modelNotice(tinyAsr)).toEqual({
+      license: 'Apache-2.0',
+      url: expect.stringMatching(/^https:\/\/huggingface\.co\/TelegramMessenger\/TinyASR\/tree\/[a-f0-9]{40}$/),
+    })
+  })
+
+  it('keeps installed packs separate and preserves the selected model', () => {
+    const active = model('existing', true, ['ru'])
+    const installed = [tinyAsr, tinyAsrFrench].map(pack => ({ ...pack, is_downloaded: true }))
+    const groups = groupModels([...installed, active], active.id, '', ['ru'])
+    expect(groups.installed).toEqual([active, ...installed])
+    expect(groups.catalog).toEqual([])
+    expect(groups.packs).toEqual([])
+  })
+})
+
 describe('model catalogue after Handy import', () => {
   it('links packaged GigaAM downloads to their original licensed checkpoints', () => {
     for (const [id, upstream, languages] of [

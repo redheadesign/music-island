@@ -12,14 +12,15 @@ import { chromium } from 'playwright-core'
 import { idleCpuMetrics, observeWorkload, overlaps, startModelWorkload } from './workload.mjs'
 
 const [exeArg, expectedDigest, outputArg, countArg = '200', hzArg = 'auto', idleArg = '300', scenario = 'idle'] = process.argv.slice(2)
-const publicModels = countArg === 'public-models'
-if (!outputArg) throw Error('Usage: node run.mjs EXE SHA256 NEW_REPORT_DIRECTORY [public-models | cycles Hz idle-seconds scenario]')
+const tinyAsr = countArg === 'tinyasr'
+const publicModels = countArg === 'public-models' || tinyAsr
+if (!outputArg) throw Error('Usage: node run.mjs EXE SHA256 NEW_REPORT_DIRECTORY [public-models | tinyasr SPEECH_DIR | cycles Hz idle-seconds scenario]')
 assert.equal(process.platform, 'win32')
 assert.equal(process.env.MUSIC_ISLAND_DISPOSABLE_DESKTOP, '1', 'Use a dedicated Windows test desktop and fresh account.')
 const exe = path.resolve(exeArg)
 const output = path.resolve(outputArg)
 const count = Number(countArg), idleSeconds = Number(idleArg)
-let hz = hzArg === 'auto' ? null : Number(hzArg)
+let hz = publicModels || hzArg === 'auto' ? null : Number(hzArg)
 let display = null
 let behavior = null, idleCpu = null
 let streaming = null
@@ -114,7 +115,8 @@ try {
       if (matched) return candidate
     }
   }, 30000)
-  if (publicModels) await verifyPublicModels(await ownWindow('settings'))
+  if (tinyAsr) await verifyTinyAsr(await ownWindow('settings'), path.resolve(hzArg))
+  else if (publicModels) await verifyPublicModels(await ownWindow('settings'))
   else await measureHover(ownWindow)
 } catch (error) {
   const partial = publicModels ? { exeSha256: digest, models: publicResults } : report()
@@ -146,6 +148,78 @@ async function verifyCompactSpeech(modelDirectory) {
   const matched = ['music', 'playing', 'settings', 'check', 'sound'].filter(word => words.has(word))
   assert.ok(matched.length >= 4, 'Compact GigaAM did not recognize the control phrase: ' + probe.text)
   return { vad: probe.vad, matched, backend: probe.backend }
+}
+
+async function verifyTinyAsr(settings, speechDir) {
+  assert.ok(settings, 'Owned Settings WebView not found')
+  const { samples } = JSON.parse(await readFile(path.join(speechDir, 'sources.json'), 'utf8'))
+  const profiles = path.join(output, 'speech-probe')
+  await mkdir(profiles)
+  await settings.evaluate(observeWorkload)
+  const packs = await settings.evaluate(async () => {
+    const models = await window.__TAURI_INTERNALS__.invoke('plugin:dictation|get_available_models')
+    return models.filter(model => model.engine_type === 'TinyAsr')
+  })
+  assert.equal(packs.length, 38)
+  const samplePacks = { 'tinyasr-en-ru-uk': ['ru_ru', 'en_us'], 'tinyasr-fr-de': ['de_de'], 'tinyasr-kk-ky': ['kk_kz'] }
+  for (const id of Object.keys(samplePacks)) assert.ok(packs.some(pack => pack.id === id))
+  packs.sort((a, b) => Number(b.id in samplePacks) - Number(a.id in samplePacks))
+  for (const pack of packs) {
+    const { id } = pack
+    assert.ok(pack.is_recommended && !pack.is_downloaded && pack.supported_languages.length)
+    assert.equal(pack.filename, id + '.tzf.gz')
+    await settings.evaluate(startModelWorkload, id)
+    const run = await until(() => settings.evaluate(() => window.__hoverWorkload.finished && window.__hoverWorkload), 240000, 250)
+    assert.ok(run && !run.error, id + ': ' + (run?.error || 'timed out'))
+    assert.ok(run.spans.some(span => span.id === id && span.name === 'hash' && span.end != null), 'No native verification for ' + id)
+    const loaded = await settings.evaluate(async modelId => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      await invoke('plugin:dictation|rescan_local_models')
+      const model = await invoke('plugin:dictation|get_model_info', { modelId })
+      const status = await invoke('plugin:dictation|get_model_load_status')
+      if (!model?.is_downloaded || !status.is_loaded || status.current_model !== modelId) throw Error('Load failed: ' + modelId)
+      await invoke('plugin:dictation|unload_model_manually')
+      return { backend: status.backend, languages: model.supported_languages }
+    }, id)
+    const file = path.join(output, 'roaming', 'Music Island', 'dictation', 'models', pack.filename)
+    const bytes = await readFile(file)
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    assert.equal(bytes.length, pack.size_bytes)
+    assert.equal(sha256, pack.source.Url.sha256)
+    assert.deepEqual([...loaded.languages].sort(), [...pack.supported_languages].sort(), id + ' language mismatch')
+    const entry = { id, ...loaded, sha256, removed: false, speech: [] }
+    publicResults.push(entry)
+    for (const locale of samplePacks[id] ?? []) {
+      const source = samples.find(sample => sample.locale === locale)
+      const wav = path.join(speechDir, locale + '.wav')
+      assert.equal(createHash('sha256').update(await readFile(wav)).digest('hex'), source.probeSha256)
+      for (const hint of ['auto', locale.split('_')[0]]) {
+        execFileSync(exe, ['--dictation-runtime-check', file, wav, 'cpu', 'raw', 'TinyAsr', hint], {
+          env: { ...process.env, APPDATA: profiles, LOCALAPPDATA: profiles }, windowsHide: true, timeout: 90000,
+        })
+        const probe = JSON.parse(await readFile(path.join(profiles, 'Music Island', 'dictation', 'runtime-check.json'), 'utf8'))
+        assert.equal(probe.engine, 'TinyAsr')
+        assert.ok(probe.unloaded && probe.backend === 'cpu')
+        const words = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+        const reference = words(source.reference)
+        const actual = new Set(words(probe.text))
+        const matched = reference.filter(word => actual.has(word)).length
+        entry.speech.push({ locale, hint, reference: source.reference, recognized: probe.text, matched, words: reference.length })
+        assert.ok(matched > 0 && matched >= reference.length * 0.4, locale + ' ' + hint + ': ' + probe.text)
+      }
+    }
+    await settings.evaluate(async modelId => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      await invoke('plugin:dictation|delete_model', { modelId })
+      await invoke('plugin:dictation|rescan_local_models')
+      const after = await invoke('plugin:dictation|get_model_info', { modelId })
+      if (!after || after.is_downloaded) throw Error('Model cleanup failed: ' + modelId)
+    }, id)
+    assert.ok(!existsSync(file))
+    entry.removed = true
+    await writeFile(path.join(output, 'report.json'), JSON.stringify({ exeSha256: digest, models: publicResults }, null, 2))
+    console.log(id, 'passed', JSON.stringify(entry.speech))
+  }
 }
 
 async function verifyPublicModels(settings) {

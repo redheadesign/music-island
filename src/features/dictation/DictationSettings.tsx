@@ -49,9 +49,11 @@ export function DictationSettings({ controller: c, config, onConfigChange, page,
   const fillers = useDictionaryDraft(data?.settings.custom_filler_words, value => c.run('fillers', () => api.updateCustomFillerWords(value), 'settings', false))
   const model = data?.models.find(item => item.id === data.settings.selected_model)
   const languageOptions = useMemo(() => {
-    if (!model?.supports_language_selection) return []
+    // The catalog groups both Chinese scripts under a single language.
+    const codes = model?.id === 'tinyasr-zh' ? ['zh-Hans', 'zh-Hant']
+      : model?.supports_language_selection ? model.supported_languages : []
     const names = new Intl.DisplayNames([locale], { type: 'language' })
-    return model.supported_languages.map((language): [string, string] => [language, names.of(language) ?? language])
+    return codes.map((language): [string, string] => [language, names.of(language) ?? language])
   }, [model, locale])
   const run = (id: string, action: () => Promise<unknown>, after: Parameters<typeof c.run>[2] = 'settings') => { void c.run(id, action, after).catch(() => undefined) }
   const runHistory = (entry: HistoryEntry, id: string, failure: string, action: () => Promise<unknown>) => {
@@ -77,6 +79,13 @@ export function DictationSettings({ controller: c, config, onConfigChange, page,
   const error = c.error ? <Notice tone="danger" action={!data ? <Button onClick={() => { void c.run('refresh', c.refresh, 'none').catch(() => {}) }}>{t('Повторить', 'Retry')}</Button> : undefined}>{c.error}</Notice> : null
   if (!data) return <div className="dictation-page"><h2 className="settings-page-heading">{t('Диктовка', 'Dictation')}</h2><section className="dictation-welcome"><span className="dictation-welcome__icon"><Mic size={30} /></span><h3>{t('Настройка диктовки', 'Set up dictation')}</h3><p>{t('Выберите модель для распознавания на этом компьютере.', 'Choose a model to recognize speech on this computer.')}</p><Button type="button" variant="primary" disabled={Boolean(c.busy)} onClick={() => { void onEnable().then(() => onPage('models')).catch(() => undefined) }}>{c.busy ? t('Подготовка…', 'Preparing…') : t('Настроить диктовку', 'Set up dictation')}</Button></section>{error}</div>
   const s = data.settings
+  // Reflect the decoder's fallback without erasing a preference for another pack.
+  const savedLanguage = s.selected_language ?? 'auto'
+  const speechLanguage = model?.engine_type === 'TinyAsr'
+    ? languageOptions.find(([code]) => code === savedLanguage)?.[0]
+      ?? languageOptions.find(([code]) => code === savedLanguage.split(/[-_]/)[0] || (code === 'nb' && savedLanguage === 'no'))?.[0]
+      ?? (model.supports_language_detection ? 'auto' : languageOptions[0]?.[0])
+    : savedLanguage
   const islandGlass = getGlassMaterial(config)
   const recording = data.status?.phase === 'recording' || data.status?.phase === 'streaming'
   const toggle = (label: string, field: keyof AppSettings, action: (checked: boolean) => Promise<unknown>, hint?: string) => <DictationToggle label={label} checked={Boolean(s[field])} hint={hint} onChange={(checked) => run(String(field), () => action(checked))} />
@@ -99,7 +108,7 @@ export function DictationSettings({ controller: c, config, onConfigChange, page,
       <section className="dictation-card"><DictationField label={t('Модель', 'Model')} hint={model?.name ?? t('Выберите и скачайте модель.', 'Choose and download a model.')}><Button type="button" onClick={() => onPage('models')}>{t('Выбрать', 'Choose')}</Button></DictationField>
         {select(t('Микрофон', 'Microphone'), s.selected_microphone ?? 'default', [['default', t('Системный', 'System default')], ...data.microphones.map((device): [string, string] => [device.name, device.name])], api.setSelectedMicrophone, t('Можно выбрать вход Better Voice.', 'You can select the Better Voice input.'))}
         {channels > 1 ? select(t('Канал', 'Channel'), s.selected_channel ?? 'all', [['all', t('Все каналы', 'All channels')], ...Array.from({ length: channels }, (_, index): [string, string] => [String(index), String(index + 1)])], (value) => api.setSelectedChannel(value === 'all' ? null : Number(value))) : null}
-        {model?.supports_language_selection ? select(t('Язык речи', 'Speech language'), s.selected_language ?? 'auto', [...(model.supports_language_detection ? [['auto', t('Определять', 'Detect')] as [string, string]] : []), ...languageOptions], api.changeSelectedLanguageSetting) : null}
+        {model && languageOptions.length > 0 ? select(t('Язык речи', 'Speech language'), speechLanguage ?? 'auto', [...(model.supports_language_detection ? [['auto', t('Определять', 'Detect')] as [string, string]] : []), ...languageOptions], api.changeSelectedLanguageSetting) : null}
         {model?.supports_translation ? toggle(t('Переводить на английский', 'Translate to English'), 'translate_to_english', api.changeTranslateToEnglishSetting) : null}
       </section>
       <section className="dictation-card"><h3>{t('Пробная запись', 'Test recording')}</h3>

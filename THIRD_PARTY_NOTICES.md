@@ -225,7 +225,7 @@ must not be interpreted as MIT, Apache or GPL permission to redistribute weights
 
 The extracted `resources/licenses` folder contains full native dependency notices,
 the official ONNX Runtime third-party notices and a machine-readable index. The
-index covers 602 packages in the pinned Windows Cargo graphs, including build tools.
+index covers 603 packages in the pinned Windows Cargo graphs, including build tools.
 `scripts/collect-native-notices.py` reproduces it from Cargo metadata and upstream
 license files. Nine upstream packages declare an SPDX license but omit a separate
 license file at the reviewed revision: enum-map, enum-map-derive, ferrous-opencc,
@@ -270,6 +270,16 @@ export release images/video. Their executables and dependencies are not embedded
 in Music Island. The pinned FFmpeg binary is obtained from the npm package
 `@ffmpeg-installer/ffmpeg` 1.1.0 (Windows binary package 4.1.0); its upstream build license remains applicable
 to that tool. Do not add the encoder to the portable distribution.
+
+## TinyASR speech recognition
+
+The dictation runtime includes Dmytro Karaush's [tinyasr 0.1.0 Rust crate](https://crates.io/crates/tinyasr/0.1.0)
+under GPL-3.0-or-later. The published crate's license accompanies the extracted
+native dependencies. The optional [Telegram TinyASR language packs](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models)
+are distributed separately under Apache-2.0, reproduced below. TinyASR uses
+the [Silero Team's voice activity detector](https://github.com/snakers4/silero-vad)
+under MIT. The runtime embeds the detector supplied with those packs. The
+Uzbek model was developed in collaboration with [kotib.ai](https://kotib.ai/).
 
 ## GigaAM speech recognition
 

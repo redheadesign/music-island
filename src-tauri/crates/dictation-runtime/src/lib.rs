@@ -2,6 +2,7 @@
 //! Each loaded engine owns one worker. A streaming borrow never crosses FFI
 //! or outlives its session, and no Rust allocation is freed by another module.
 mod onnx_runtime;
+mod tiny_asr;
 mod zapformer;
 use anyhow::{anyhow, bail, Result};
 use music_island_dictation_protocol::*;
@@ -37,6 +38,7 @@ enum Engine {
     Moonshine(MoonshineModel),
     MoonshineStreaming(StreamingModel),
     SenseVoice(SenseVoiceModel),
+    TinyAsr(Box<tiny_asr::TinyAsr>),
     GigaAM(GigaAMModel),
     Zapformer(Box<zapformer::Zapformer>),
     Canary(CanaryModel),
@@ -194,6 +196,14 @@ fn load(request: &Request) -> Result<(Engine, Capabilities)> {
             Engine::MoonshineStreaming(StreamingModel::load(path, 0, &Quantization::default())?)
         }
         "SenseVoice" => Engine::SenseVoice(SenseVoiceModel::load(path, &Quantization::Int8)?),
+        "TinyAsr" => {
+            let model = tiny_asr::TinyAsr::load(path)?;
+            caps.backend = "cpu".into();
+            caps.arch = "tinyasr".into();
+            caps.languages = model.languages();
+            caps.language_detection = caps.languages.len() > 1;
+            Engine::TinyAsr(Box::new(model))
+        }
         "GigaAM" => Engine::GigaAM(GigaAMModel::load(path, &Quantization::Int8)?),
         "GigaAMZapformer" | "GigaAMZapformerCompact" => {
             let model = zapformer::Zapformer::load(path, engine == "GigaAMZapformer")?;
@@ -243,6 +253,7 @@ fn run(engine: &mut Engine, audio: &[f32], o: &RunOptions) -> Result<Text> {
             )?
             .text
         }
+        Engine::TinyAsr(e) => e.transcribe(audio, o.language.as_deref())?,
         Engine::GigaAM(e) => e.transcribe(audio, &TranscribeOptions::default())?.text,
         Engine::Zapformer(e) => e.batch(audio, o.language.as_deref())?,
         Engine::Canary(e) => e.transcribe(audio, &options)?.text,

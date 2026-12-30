@@ -7188,6 +7188,19 @@
     ]
   },
   {
+    "name": "tinyasr",
+    "version": "0.1.0",
+    "license": "GPL-3.0-or-later",
+    "authors": [],
+    "repository": "https://github.com/dkaraush/tinyasr",
+    "commit": "fd0f28d69037f8910ae432377334c790bdc21016",
+    "crateSource": "registry+https://github.com/rust-lang/crates.io-index",
+    "upstreamLicenseFileMissing": false,
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "tinystr",
     "version": "0.8.3",
     "license": "Unicode-3.0",

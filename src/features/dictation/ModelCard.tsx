@@ -3,7 +3,7 @@ import type { ModelInfo } from '../../shared/lib/dictationTypes'
 import { Check, Download, Sparkle, Trash2 } from '../../shared/ui/SettingsIcons'
 import { Button, SettingsIconButton, Notice } from '../../shared/ui/SettingsControls'
 import { StatusChip } from '../../shared/ui/StatusChip'
-import { modelDownloadSize, modelLanguages, primaryRecommendationRank, recommendationRank } from './modelCatalog'
+import { modelDownloadSize, modelLanguages, modelRecommendation } from './modelCatalog'
 import { ModelRatings } from './ModelRatings'
 import './dictation.css'
 
@@ -11,6 +11,8 @@ export interface ModelCardProps {
   children?: ReactNode
   model: ModelInfo
   locale: 'ru' | 'en'
+  catalogLanguage?: string
+  languageSelector?: ReactNode
   selected?: boolean
   recognitionActive?: boolean
   loaded?: boolean
@@ -25,21 +27,19 @@ export interface ModelCardProps {
 }
 
 /** The same content hierarchy for catalog, installed and imported models. */
-export function ModelCard({ children, model, locale, selected, recognitionActive, loaded, downloading = model.is_downloading, busy, progress = 0, error, onDownload, onSelect, onCancel, onDelete }: ModelCardProps) {
+export function ModelCard({ children, model, locale, catalogLanguage, languageSelector, selected, recognitionActive, loaded, downloading = model.is_downloading, busy, progress = 0, error, onDownload, onSelect, onCancel, onDelete }: ModelCardProps) {
   const ru = locale === 'ru'
-  const recommendedLanguage = recommendationRank(model, 'ru') === primaryRecommendationRank ? 'ru' : 'en'
-  const rank = recommendationRank(model, recommendedLanguage)
-  const recommendation = recommendedLanguage === 'ru'
-    ? ru ? 'Рекомендовано для русского' : 'Recommended for Russian'
-    : ru ? 'Рекомендовано для английского' : 'Recommended for English'
+  const recommendation = modelRecommendation(model, locale, catalogLanguage)
   return <article className="dictation-model" data-selected={selected || undefined} aria-label={model.name}>
-    <header className="dictation-model__heading"><div className="dictation-model__title"><h3>{model.name}</h3>{rank ? <StatusChip appearance="flat" tone={rank === primaryRecommendationRank ? 'accent' : 'neutral'}><Sparkle size={12} weight="fill" />{recommendation}</StatusChip> : null}</div><span className="dictation-model__size">{modelDownloadSize(model, locale)}</span></header>
+    <header className="dictation-model__heading"><div className="dictation-model__title"><h3>{model.name}</h3>{recommendation ? <StatusChip appearance="flat" tone="accent"><Sparkle size={12} weight="fill" />{recommendation}</StatusChip> : null}</div><span className="dictation-model__size">{modelDownloadSize(model, locale)}</span></header>
     {children}
     {error ? <Notice tone="danger">{error}</Notice> : null}
-    <ModelRatings model={model} locale={locale} />
+    {model.engine_type === 'TinyAsr'
+      ? <p className="dictation-model__description">{ru ? 'Распознаёт речь на компьютере после остановки записи.' : 'Transcribes on your computer after you stop recording.'}</p>
+      : <ModelRatings model={model} locale={locale} />}
     <footer className="dictation-model__footer">
       <div className="dictation-model__details">
-        <p className="dictation-model__description">{modelLanguages(model, locale)}{model.supports_streaming ? ru ? ' · Текст во время записи' : ' · Live transcription' : ''}</p>
+        {languageSelector ?? <p className="dictation-model__description">{modelLanguages(model, locale)}{model.supports_streaming ? ru ? ' · Текст во время записи' : ' · Live transcription' : ''}</p>}
         {model.is_downloaded || selected || loaded ? <div className="dictation-model__badges">
           {model.is_downloaded ? <StatusChip appearance="flat">{ru ? 'Скачано' : 'Downloaded'}</StatusChip> : null}
           {selected ? <StatusChip appearance="flat" tone="success"><Check size={12} />{ru ? 'Выбрана' : 'Selected'}</StatusChip> : null}

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { ModelCard } from '../../features/dictation/ModelCard'
-import { gigaamRnnt, gigaamV4, gigaamV4Compact, parakeetEnglish } from '../dictationFixtures'
+import { gigaamRnnt, gigaamV4, gigaamV4Compact, parakeetEnglish, tinyAsr } from '../dictationFixtures'
 const meta = {
   title: 'Molecules/ModelCard', component: ModelCard,
   args: { model: gigaamV4, locale: 'ru', onDownload: fn(), onSelect: fn(), onCancel: fn(), onDelete: fn() },
@@ -10,9 +10,9 @@ const meta = {
 } satisfies Meta<typeof ModelCard>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Download: Story = { name: 'Рекомендуемая · скачать', play: async ({ canvasElement }) => {
+export const Download: Story = { name: 'GigaAM-v4 · скачать', play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByText('Рекомендовано для русского')).toBeVisible()
+  await expect(canvas.queryByText(/Рекомендовано/)).not.toBeInTheDocument()
   await expect(canvas.getByRole('meter', { name: 'Скорость' })).toHaveAttribute('aria-valuenow', '70.9')
   await expect(canvas.getByRole('meter', { name: 'Точность · RU' })).toHaveAttribute('aria-valuenow', '97.47')
   await expect(canvas.getByRole('meter', { name: 'Точность · EN' })).toHaveAttribute('aria-valuenow', '93.44')
@@ -31,7 +31,7 @@ export const Compact: Story = { name: 'Компактная модель · оф
 export const Selected: Story = { name: 'Выбрана · в памяти', args: { model: { ...gigaamRnnt, is_downloaded: true }, selected: true, loaded: true } }
 export const English: Story = { name: 'English · Parakeet', args: { locale: 'en', model: parakeetEnglish }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByText('Recommended for English')).toBeVisible()
+  await expect(canvas.queryByText(/Recommended/)).not.toBeInTheDocument()
   await expect(canvas.getByRole('meter', { name: 'Speed' })).toHaveAttribute('aria-valuenow', '79')
   await expect(canvas.getByRole('meter', { name: 'Accuracy' })).toHaveAttribute('aria-valuenow', '90')
 } }
@@ -46,10 +46,10 @@ export const Unrated: Story = {
     await expect(canvas.queryByRole('meter')).not.toBeInTheDocument()
   },
 }
-export const EnglishModelRussian: Story = { name: 'Для английского · русский интерфейс', args: { model: parakeetEnglish }, play: async ({ canvasElement }) => {
+export const EnglishModelRussian: Story = { name: 'Для английского · русский интерфейс', args: { model: tinyAsr, catalogLanguage: 'en' }, play: async ({ canvasElement }) => {
   await expect(within(canvasElement).getByText('Рекомендовано для английского')).toBeVisible()
 } }
-export const RussianModelEnglish: Story = { name: 'For Russian · English UI', args: { locale: 'en' }, play: async ({ canvasElement }) => {
+export const RussianModelEnglish: Story = { name: 'Для русского · английский интерфейс', args: { locale: 'en', model: tinyAsr, catalogLanguage: 'ru' }, play: async ({ canvasElement }) => {
   await expect(within(canvasElement).getByText('Recommended for Russian')).toBeVisible()
 } }
 export const Downloading: Story = { name: 'Загрузка · отмена', args: { downloading: true, progress: 48 }, play: async ({ canvasElement, args }) => { await userEvent.click(within(canvasElement).getByRole('button', { name: 'Отменить' })); await expect(args.onCancel).toHaveBeenCalledOnce() } }

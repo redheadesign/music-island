@@ -536,7 +536,7 @@ impl TranscriptionManager {
 
         let model_path = self
             .model_manager
-            .get_model_path(model_id)
+            .get_verified_model_path(&model_info)
             .inspect_err(|error| emit_loading_failed(&error.to_string()))?;
 
         // Drop the current engine BEFORE building the new one so transcribe-cpp
@@ -580,7 +580,10 @@ impl TranscriptionManager {
             {
                 warn!("Dictation: Vulkan unavailable, using {}", caps.backend);
             }
-            self.model_manager.set_runtime_capabilities(model_id, caps);
+        }
+        if matches!(loaded_engine.kind.as_str(), "TranscribeCpp" | "TinyAsr") {
+            self.model_manager
+                .set_runtime_capabilities(model_id, &loaded_engine.capabilities);
         }
 
         // Update the current engine and model ID
@@ -1238,7 +1241,7 @@ impl TranscriptionManager {
                     };
                     applied_language_hint = options.language.clone();
                 }
-                "GigaAMZapformer" | "GigaAMZapformerCompact" => {
+                "TinyAsr" | "GigaAMZapformer" | "GigaAMZapformerCompact" => {
                     options.language = (validated_language != "auto").then(|| validated_language.clone());
                     applied_language_hint = options.language.clone();
                 }

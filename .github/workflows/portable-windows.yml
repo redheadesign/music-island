@@ -26,6 +26,11 @@ on:
         required: false
         type: boolean
         default: false
+      tinyasr_public_smoke:
+        description: Verify TinyASR language packs through the public catalog and bundled CPU recognizer
+        required: false
+        type: boolean
+        default: false
       app_release_draft:
         description: Stage this verified Windows build and its English notes in a stable application draft
         required: false
@@ -53,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.desktop_artifact_run }}
-          DESKTOP_QA: ${{ inputs.hover_benchmark || inputs.gigaam_public_smoke }}
+          DESKTOP_QA: ${{ inputs.hover_benchmark || inputs.gigaam_public_smoke || inputs.tinyasr_public_smoke }}
           MODEL_DRAFT: ${{ inputs.gigaam_model_draft }}
           APP_DRAFT: ${{ inputs.app_release_draft }}
           MODELS_RUN: ${{ inputs.gigaam_models_run }}
@@ -105,7 +110,7 @@ jobs:
       - name: Check frontend and shared components
         shell: pwsh
         run: |
-          foreach ($task in @('test', 'lint', 'check:tokens', 'check:storybook', 'build', 'build-storybook', 'test:workshop')) {
+          foreach ($task in @('test', 'lint', 'check:boundaries', 'check:tokens', 'check:storybook', 'build', 'build-storybook', 'test:workshop')) {
             npm run $task
             if ($LASTEXITCODE -ne 0) { throw "Frontend check failed ($task)" }
           }
@@ -165,7 +170,7 @@ jobs:
           Add-Content $env:GITHUB_ENV "VSINSTALLDIR=$vs"
           Add-Content $env:GITHUB_ENV "CMAKE=$cmake"
 
-      - name: Install the Vulkan SDK and ONNX Runtime for dictation
+      - name: Install the Vulkan SDK, ONNX Runtime and TinyASR voice detector for dictation
         run: |
           function Get-VerifiedDownload($url, $destination, $sha256) {
             curl.exe --fail --silent --show-error --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 300 --output $destination $url
@@ -174,6 +179,11 @@ jobs:
               throw "SHA256 mismatch: $url"
             }
           }
+
+          $vad = Join-Path $env:RUNNER_TEMP 'silero_vad.onnx.gz'
+          Get-VerifiedDownload 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz' `
+            $vad '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13'
+          Add-Content $env:GITHUB_ENV "MUSIC_ISLAND_TINYASR_VAD=$vad"
 
           $vulkanVersion = $env:VULKAN_SDK_VERSION
           $vulkanFile = "VulkanSDK-$vulkanVersion-Installer.exe"
@@ -214,6 +224,17 @@ jobs:
           npm run tauri:build
           if ($LASTEXITCODE -ne 0) { throw 'Portable build failed' }
           git diff --exit-code -- package-lock.json src-tauri/Cargo.lock src-tauri/crates/dictation-runtime/Cargo.lock
+
+      - name: Test the TinyASR runtime adapter
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $PWD 'src-tauri/crates/handy-core/target'
+          $env:ORT_PREFER_DYNAMIC_LINK = '1'
+          $env:TRANSCRIBE_CMAKE_ARGS = "-DSPIRV-Headers_DIR=$($env:VULKAN_SDK.Replace('\', '/'))/Lib/cmake"
+          $bundle = (Get-Content -Raw '.local/dictation-bundle-path.txt').Trim()
+          $env:PATH = "$bundle;$env:ORT_LIB_LOCATION;$env:PATH"
+          cargo test --release --locked --manifest-path src-tauri/crates/dictation-runtime/Cargo.toml --lib -j 2 tiny_asr
+          exit $LASTEXITCODE
 
       - name: Verify the portable EXE and smoke test the bundled dictation engine
         timeout-minutes: 3
@@ -411,7 +432,7 @@ jobs:
   hover:
     name: Exercise the portable application on a disposable Windows runner
     if: >-
-      ${{ !cancelled() && (inputs.hover_benchmark || inputs.gigaam_public_smoke)
+      ${{ !cancelled() && (inputs.hover_benchmark || inputs.gigaam_public_smoke || inputs.tinyasr_public_smoke)
           && ((inputs.desktop_artifact_run != '' && needs['desktop-source'].result == 'success')
               || (inputs.desktop_artifact_run == '' && needs.portable.result == 'success'
                   && (!inputs.gigaam_model_draft || needs['gigaam-draft'].result == 'success'))) }}
@@ -496,6 +517,29 @@ jobs:
             Start-Sleep -Seconds 15
           } until ([DateTime]::UtcNow -ge $deadline)
           throw 'The verified GigaAM model draft was still private after 15 minutes'
+      - name: Verify TinyASR installs, speech recognition and removal
+        if: ${{ inputs.tinyasr_public_smoke }}
+        shell: pwsh
+        env:
+          MUSIC_ISLAND_DISPOSABLE_DESKTOP: '1'
+          PYTHONUTF8: '1'
+        run: |
+          $file = Get-Item -LiteralPath $env:MUSIC_ISLAND_TEST_EXE
+          $sha = ((Get-Content -LiteralPath (Join-Path $file.DirectoryName 'SHA256.txt') -Raw).Trim() -split '\s+')[0]
+          $ffmpeg = node -p "require('@ffmpeg-installer/ffmpeg').path"
+          $env:PATH = "$(Split-Path $ffmpeg);$env:PATH"
+          python scripts/gigaam/speech_fixtures.py "$env:RUNNER_TEMP/speech"
+          if ($LASTEXITCODE) { throw 'Failed to prepare public FLEURS samples' }
+          node scripts/hover-bench/run.mjs $file.FullName $sha "$env:RUNNER_TEMP/tinyasr-public" tinyasr "$env:RUNNER_TEMP/speech"
+          exit $LASTEXITCODE
+      - name: Upload TinyASR results
+        if: ${{ always() && inputs.tinyasr_public_smoke }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tinyasr-public-${{ github.run_number }}
+          path: ${{ runner.temp }}/tinyasr-public/report.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify public GigaAM installs, the compact upgrade and model removal
         if: ${{ inputs.gigaam_public_smoke }}
         shell: pwsh
@@ -590,7 +634,7 @@ jobs:
       ${{ !cancelled() && inputs.app_release_draft && !inputs.gigaam_model_draft
           && inputs.desktop_artifact_run == '' && needs.verify.result == 'success' && needs.portable.result == 'success'
           && (inputs.gigaam_models_run == '' || needs.gigaam.result == 'success')
-          && (!(inputs.hover_benchmark || inputs.gigaam_public_smoke) || needs.hover.result == 'success') }}
+          && (!(inputs.hover_benchmark || inputs.gigaam_public_smoke || inputs.tinyasr_public_smoke) || needs.hover.result == 'success') }}
     runs-on: windows-2022
     timeout-minutes: 10
     permissions:
