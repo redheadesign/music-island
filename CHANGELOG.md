@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.5 — 2026-12-30
+
+- Dictation prepares the default Windows microphone in advance and stops capture between recordings. Fast start is on by default. Updates preserve your microphone selection, keep-open preferences and any explicit opt-out.
+- The ready sound uses a prepared audio output and waits for the first microphone samples. Cancelling a recording restores muted playback.
+- Choose which languages TinyASR should detect directly on each installed multilingual model card.
+
 ## 3.4.4 — 2026-12-30
 
 - Added Telegram TinyASR for local dictation in 75 languages. Choose from 38 downloadable packs in **Settings → Dictation → Models**. TinyASR is recommended for the languages it supports. Your current model stays selected.

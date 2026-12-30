@@ -433,7 +433,8 @@ pub struct AppSettings {
     pub onboarding_completed: bool,
     #[serde(default = "default_always_on_microphone")]
     pub always_on_microphone: bool,
-    /// Prepare a stopped Windows input. Never infer consent from other modes.
+    /// Prepare a stopped Windows input. Existing stores are migrated once,
+    /// preserving their device choice and explicit microphone preferences.
     #[serde(default)]
     pub fast_microphone_start: bool,
     #[serde(default)]
@@ -962,7 +963,7 @@ pub fn get_default_settings() -> AppSettings {
         selected_model: "".to_string(),
         onboarding_completed: false,
         always_on_microphone: false,
-        fast_microphone_start: false,
+        fast_microphone_start: cfg!(windows),
         selected_microphone: None,
         selected_channel: None,
         clamshell_microphone: None,
@@ -1146,6 +1147,17 @@ fn apply_settings_migrations(
 ) -> bool {
     let mut updated = false;
 
+    // Missing in stable versions through 3.4.4. Check the original JSON so
+    // explicit opt-outs survive subsequent launches and unrelated repairs.
+    if settings_value.get("fast_microphone_start").and_then(|v| v.as_bool()).is_none() {
+        settings.fast_microphone_start = cfg!(windows)
+            && !settings.always_on_microphone
+            && !settings.lazy_stream_close
+            && settings.selected_microphone.is_none()
+            && settings.clamshell_microphone.is_none();
+        updated = true;
+    }
+
     // One-time onboarding migration: users with an explicit selected model have
     // already made it through model selection. Users who merely have compatible
     // files on disk should still see onboarding.
@@ -1290,6 +1302,48 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_start_default_migrates_existing_system_mics_once() {
+        assert_eq!(get_default_settings().fast_microphone_start, cfg!(windows));
+        for legacy in [true, false] {
+            let mut raw = default_settings_json();
+            raw.as_object_mut().unwrap().remove("fast_microphone_start");
+            if legacy {
+                raw.as_object_mut().unwrap().remove("settings_schema_version");
+            }
+            let mut settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+            assert!(apply_settings_migrations(&mut settings, &raw));
+            assert_eq!(settings.fast_microphone_start, cfg!(windows));
+            assert!(!settings.always_on_microphone && !settings.lazy_stream_close);
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert!(!apply_settings_migrations(&mut settings, &saved));
+        }
+    }
+
+    #[test]
+    fn fast_start_upgrade_preserves_existing_choices_and_repaired_preferences() {
+        for (field, value) in [
+            ("always_on_microphone", serde_json::json!(true)),
+            ("lazy_stream_close", serde_json::json!(true)),
+            ("selected_microphone", serde_json::json!("USB mic")),
+            ("clamshell_microphone", serde_json::json!("External mic")),
+            ("fast_microphone_start", serde_json::json!(false)),
+        ] {
+            let mut raw = default_settings_json();
+            raw.as_object_mut().unwrap().remove("fast_microphone_start");
+            raw[field] = value.clone();
+            let mut settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+            apply_settings_migrations(&mut settings, &raw);
+            assert!(!settings.fast_microphone_start);
+            assert_eq!(serde_json::to_value(&settings).unwrap()[field], value);
+            raw["sound_theme"] = serde_json::json!("unknown-theme");
+            let mut repaired = salvage_settings(&raw);
+            apply_settings_migrations(&mut repaired, &raw);
+            assert!(!repaired.fast_microphone_start);
+            assert_eq!(serde_json::to_value(&repaired).unwrap()[field], value);
+        }
+    }
 
     #[test]
     fn stored_binding_returns_the_requested_binding() {

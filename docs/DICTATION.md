@@ -16,8 +16,7 @@ Cargo's active C++ output, and unchanged bundle files keep their timestamps.
 Open **Settings → Dictation** and enable the feature. Choose a model that supports
 your language, inspect its download size and model card, then download it. Configure
 the microphone and shortcut in General. A short test can be made in an ordinary
-text editor. The default recording mode opens the microphone only while recording;
-the default idle model timeout is five minutes. Better Voice is independent: select
+text editor. The default idle model timeout is five minutes. To use Better Voice, select
 its virtual input explicitly if you want to recognize processed audio.
 
 Dictation prepares the speech detector in the background when enabled. The
@@ -31,7 +30,11 @@ microphone while capture is stopped. The shortcut starts capture. Stopping or
 cancelling stops the Windows audio client and clears its packet queue. The app
 can reuse the prepared client after a long pause. Selecting a specific input,
 an incompatible format or a failed start uses ordinary on-demand capture.
-Fast start is opt-in and disables both continuous capture and delayed close.
+Fast start is on by default for new Windows installations. An update enables
+it for the system microphone unless you already chose a microphone mode or
+turned Fast start off. Selecting Fast start disables continuous capture and
+delayed close. If preparing a headset affects playback, switch off Fast start
+to release the microphone completely after each recording.
 The output for start and stop sounds is prepared separately. The start sound
 still requires fresh samples from the current recording.
 

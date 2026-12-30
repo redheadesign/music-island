@@ -4,10 +4,12 @@ Music Island has no telemetry. Music-provider arbitration and recognition run
 locally. Direct Yandex connection and usage providers require their existing
 explicit opt-in; onboarding does not connect them.
 
-Dictation records the selected microphone only after the user enables dictation
-and starts recording. The optional always-open microphone setting changes that
-behavior explicitly. Better Voice input is never selected implicitly. Models
-unload after five minutes by default; the unload policy can be changed.
+When dictation is enabled, **Fast start** prepares the default Windows microphone
+in advance. Capture starts with the recording command and stops between recordings.
+Turn it off in **Dictation → Advanced → Recording** to release the input after each
+recording. The optional **Keep microphone open** and **Delay microphone close**
+modes keep capture active and discard audio between recordings. Better Voice
+input is never selected implicitly. Models unload after five minutes by default.
 
 Model downloads contact the addresses in the bundled catalogs, including
 `blob.handy.computer` and Hugging Face. Choosing a TinyASR pack downloads that

@@ -2,7 +2,7 @@
 
 Control music from the top edge of your Windows desktop and type with your voice in the app you are using
 
-**3.4.4** · Windows 10/11 · [GPL-3.0-or-later](LICENSE) · local-first · no telemetry
+**3.4.5** · Windows 10/11 · [GPL-3.0-or-later](LICENSE) · local-first · no telemetry
 
 [**Download the latest published version**](https://github.com/redheadesign/music-island/releases/latest) · [Website](https://music-island.space/) · [What's new](CHANGELOG.md) · [Component workshop](docs/STORYBOOK.md)
 
@@ -18,7 +18,9 @@ Download `music-island.exe`, save it in a folder you want to keep and open it �
 
 Press your shortcut, speak and finish the recording. Recognition runs on your computer; the result is inserted into the active app and can be kept with its audio in History. Download speech recognition for your language in Settings → Dictation, reuse files from Handy and manage your dictionary and optionally use **AI processing** through a provider you configure. Regular dictation stays local; provider processing is off by default and uses a separate shortcut.
 
-Start with **[TinyASR](docs/DICTATION.md#tinyasr)** for any of its 75 languages. Choose a language pack in **Settings → Dictation → Models**. English, Russian and Ukrainian share one 33 MB download. In **Dictation → General**, set **Speech language** to **Detect** and keep only the languages you speak checked. Recognition runs on the CPU after you stop recording.
+Start with **[TinyASR](docs/DICTATION.md#tinyasr)** for any of its 75 languages. Choose a language pack in **Settings → Dictation → Models**. English, Russian and Ukrainian share one 33 MB download. On the installed pack's card, keep only the languages you want TinyASR to detect checked. Recognition runs on the CPU after you stop recording.
+
+**Fast start** prepares the default Windows microphone in advance and stops capture between recordings. You can turn it off in **Dictation → Advanced → Recording**. Updates preserve your existing microphone selection and keep-open settings.
 
 For live text in Russian or English, enable the 1.22 GB streaming package on the **GigaAM-v4** card. Its 255 MB compact package transcribes after recording. **GigaAM Multilingual-v2** supports 21 languages and takes 3.93 GB. [GigaAM models](docs/DICTATION.md#gigaam-v4-and-gigaam-multilingual-v2).
 

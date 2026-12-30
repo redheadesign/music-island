@@ -27,9 +27,18 @@ it('guards the microphone mode during capture and allows disabling fast start af
   }
   try {
     await render({})
-    expect(toggle('Fast start').getAttribute('aria-checked')).toBe('false')
+    expect(toggle('Fast start').getAttribute('aria-checked')).toBe('true')
     await act(async () => toggle('Fast start').click())
-    expect(change).toHaveBeenCalledWith(true)
+    expect(change).toHaveBeenLastCalledWith(false)
+    for (const settings of [
+      { always_on_microphone: true }, { lazy_stream_close: true }, { selected_microphone: 'USB mic' },
+      { fast_microphone_start: false },
+    ]) {
+      await render(settings)
+      expect(toggle('Fast start').getAttribute('aria-checked')).toBe('false')
+    }
+    await act(async () => toggle('Fast start').click())
+    expect(change).toHaveBeenLastCalledWith(true)
     expect(run).toHaveBeenCalledWith('fast_microphone_start', expect.any(Function), 'settings')
     const enabled = { fast_microphone_start: true }
     for (const phase of ['preparing', 'recording', 'streaming']) {

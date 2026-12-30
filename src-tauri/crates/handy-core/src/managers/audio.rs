@@ -33,9 +33,10 @@ mod required_input_tests {
     use super::required_input;
 
     #[test]
-    fn existing_preferences_never_enable_fast_start() {
+    fn explicit_microphone_modes_remain_available_after_upgrade() {
         use super::{AppSettings, MicrophoneMode};
         let mut settings = AppSettings::default();
+        settings.fast_microphone_start = false;
         assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::OnDemand);
         settings.lazy_stream_close = true;
         assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::OnDemand);

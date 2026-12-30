@@ -676,10 +676,8 @@ export const FastMicrophoneStart: Story = {
     const fast = await canvas.findByRole('switch', { name: 'Быстрый старт' })
     const always = canvas.getByRole('switch', { name: 'Держать микрофон открытым' })
     const delayed = canvas.getByRole('switch', { name: 'Закрывать микрофон с задержкой' })
-    await expect(fast).not.toBeChecked()
+    await expect(fast).toBeChecked()
     await expect(fast).toHaveAccessibleDescription(/системный микрофон/)
-    await userEvent.click(fast)
-    await waitFor(() => expect(fast).toBeChecked())
     for (const other of [always, delayed]) {
       await waitFor(() => expect(other).toBeEnabled())
       await userEvent.click(other)
@@ -704,7 +702,7 @@ export const FastMicrophoneStart: Story = {
 export const FastMicrophoneManualInput: Story = {
   name: 'Запись · запуск с выбранным вручную микрофоном',
   args: { page: 'advanced', controller: { ...controller, data: { ...controller.data!,
-    settings: { ...dictationSettings, selected_microphone: 'Microphone (USB Audio)' },
+    settings: { ...dictationSettings, fast_microphone_start: false, selected_microphone: 'Microphone (USB Audio)' },
   } } },
   parameters: { workshop: { width: 420 } },
   play: async ({ canvasElement }) => {

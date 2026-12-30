@@ -40,6 +40,7 @@ export function DictationAdvanced({ controller: c, locale }: { controller: Dicta
     : loadedBackend === 'onnx' ? 'CPU' : loadedBackend
   const supportsVulkan = compute?.transcribe.includes('vulkan')
   const manualInput = Boolean(s.selected_microphone && s.selected_microphone !== 'default')
+  const fastStart = s.fast_microphone_start ?? !(manualInput || s.clamshell_microphone || s.always_on_microphone || s.lazy_stream_close)
   const changingInput = c.busy === 'fast_microphone_start' || c.busy === 'always_on_microphone' || c.busy === 'lazy_stream_close'
   const inputBusy = changingInput || data.status?.phase === 'preparing' || data.status?.phase === 'recording' || data.status?.phase === 'streaming'
   const fastStartHint = manualInput
@@ -61,8 +62,9 @@ export function DictationAdvanced({ controller: c, locale }: { controller: Dicta
       {s.sound_theme === 'custom' ? <p>{t('Добавьте custom_start.wav и custom_stop.wav в папку диктовки.', 'Put custom_start.wav and custom_stop.wav in the dictation folder.')}</p> : null}
     </section>
     <section className="dictation-card"><h3>{t('Запись', 'Recording')}</h3>
-      {toggle(t('Быстрый старт', 'Fast start'), 'fast_microphone_start', api.changeFastMicrophoneStartSetting,
-        fastStartHint, inputBusy || (manualInput && !s.fast_microphone_start))}
+      <DictationToggle label={t('Быстрый старт', 'Fast start')} hint={fastStartHint} checked={fastStart}
+        disabled={inputBusy || (manualInput && !fastStart)}
+        onChange={enabled => run('fast_microphone_start', () => api.changeFastMicrophoneStartSetting(enabled))} />
       {toggle(t('Держать микрофон открытым', 'Keep microphone open'), 'always_on_microphone', api.updateMicrophoneMode,
         t('Микрофон активен, пока включена диктовка. Звук в паузах не сохраняется.',
           'The microphone stays active while dictation is on. Audio between recordings is discarded.'), inputBusy)}
