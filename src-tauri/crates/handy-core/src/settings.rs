@@ -447,6 +447,9 @@ pub struct AppSettings {
     pub translate_to_english: bool,
     #[serde(default = "default_selected_language")]
     pub selected_language: String,
+    /// Language codes omitted from automatic recognition, keyed by TinyASR pack ID.
+    #[serde(default)]
+    pub tinyasr_excluded_languages: HashMap<String, Vec<String>>,
     #[serde(default = "default_overlay_position")]
     pub overlay_position: OverlayPosition,
     #[serde(default = "default_debug_mode")]
@@ -962,6 +965,7 @@ pub fn get_default_settings() -> AppSettings {
         selected_output_device: None,
         translate_to_english: false,
         selected_language: "auto".to_string(),
+        tinyasr_excluded_languages: HashMap::new(),
         overlay_position: default_overlay_position(),
         debug_mode: false,
         log_level: default_log_level(),

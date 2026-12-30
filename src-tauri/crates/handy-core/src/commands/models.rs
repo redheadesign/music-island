@@ -23,6 +23,22 @@ pub async fn get_model_info(
     Ok(model_manager.get_model_info(&model_id))
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn change_tinyasr_excluded_languages(
+    app: AppHandle,
+    model_manager: State<'_, Arc<ModelManager>>,
+    model_id: String,
+    excluded_languages: Vec<String>,
+) -> Result<(), String> {
+    let model = model_manager.get_model_info(&model_id).ok_or("Unknown model")?;
+    let mut settings = get_settings(&app);
+    model.set_tinyasr_exclusions(&mut settings, &excluded_languages)
+        .map_err(|error| error.to_string())?;
+    write_settings(&app, settings);
+    Ok(())
+}
+
 /// Re-scan local sources (custom models dir + shared HF cache) for models added
 /// since launch
 #[tauri::command]

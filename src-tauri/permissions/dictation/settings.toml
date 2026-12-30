@@ -36,6 +36,7 @@ commands.allow = [
   "change_post_process_model_setting",
   "change_reliable_paste_setting",
   "change_selected_language_setting",
+  "change_tinyasr_excluded_languages",
   "change_shortcut_activation_setting",
   "change_sound_theme_setting",
   "change_transcribe_accelerator_setting",

@@ -200,10 +200,16 @@ The same portable installed the two published GigaAM packs through Settings, ver
 - Dictate a short phrase and a long recording with pauses. Check automatic
   recognition within the pack, explicit language selection, Chinese scripts,
   re-transcription from History, and insertion into an editor.
+- In **General → Speech language → Detect**, disable Ukrainian in EN / RU / UK.
+  Check that English and Russian stay enabled. Disable English and confirm the
+  last language cannot be unchecked. Re-enable English. Select Ukrainian
+  explicitly, then return to Detect and verify Ukrainian remains unchecked.
+  Switch packs and restart to check the choices persist separately.
 - Run **Build Music Island for Windows** with `tinyasr_public_smoke` to check
   all 38 public downloads, their hashes, loaded languages and removal. The
   speech probe checks reference-word overlap on public FLEURS samples with
-  automatic and fixed language settings. It does not measure microphone
+  automatic and fixed language settings. It retries the Russian and English
+  samples via History with Ukrainian excluded. It does not measure microphone
   capture, global shortcut handling or insertion.
 
 ### General checks

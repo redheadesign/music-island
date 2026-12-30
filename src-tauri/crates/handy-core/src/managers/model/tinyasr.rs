@@ -4,6 +4,7 @@
 //! Nordic pack includes both Bokmål and Nynorsk, and Uzbek includes English.
 
 use super::{EngineType, ModelInfo, ModelManager, ModelSource};
+use crate::settings::AppSettings;
 use anyhow::{ensure, Result};
 use serde::Deserialize;
 use std::path::Path;
@@ -61,6 +62,33 @@ pub(super) fn catalog() -> impl Iterator<Item = ModelInfo> {
     })
 }
 
+impl ModelInfo {
+    pub(crate) fn set_tinyasr_exclusions(
+        &self,
+        settings: &mut AppSettings,
+        excluded: &[String],
+    ) -> Result<()> {
+        ensure!(matches!(self.engine_type, EngineType::TinyAsr), "Expected a TinyASR pack");
+        // Script variants are manual choices, never independent detection candidates.
+        let candidates: Vec<_> = self.supported_languages.iter()
+            .filter(|code| !code.contains('-'))
+            .collect();
+        ensure!(candidates.len() > 1, "This pack has only one detection language");
+        let disabled: Vec<_> = candidates.iter().copied()
+            .filter(|code| excluded.contains(code))
+            .cloned()
+            .collect();
+        ensure!(disabled.len() == excluded.len(), "Invalid or duplicate TinyASR language");
+        ensure!(disabled.len() < candidates.len(), "Keep at least one language enabled");
+        if disabled.is_empty() {
+            settings.tinyasr_excluded_languages.remove(&self.id);
+        } else {
+            settings.tinyasr_excluded_languages.insert(self.id.clone(), disabled);
+        }
+        Ok(())
+    }
+}
+
 /// Unlike an unverified partial download, a file in the user's model folder
 /// must not be deleted on a failed check. A fresh download can replace it.
 pub(super) fn verify(model: &ModelInfo, path: &Path) -> Result<()> {
@@ -85,6 +113,39 @@ mod tests {
     use crate::managers::model::effective_language;
     use std::collections::HashSet;
     use std::fs;
+
+    #[test]
+    fn exclusions_round_trip_per_pack_without_changing_the_language_setting() {
+        let mut old = serde_json::to_value(AppSettings::default()).unwrap();
+        old.as_object_mut().unwrap().remove("tinyasr_excluded_languages");
+        let mut settings: AppSettings = serde_json::from_value(old).unwrap();
+        assert!(settings.tinyasr_excluded_languages.is_empty());
+        let ru = catalog().find(|m| m.id == "tinyasr-en-ru-uk").unwrap();
+        let de = catalog().find(|m| m.id == "tinyasr-fr-de").unwrap();
+        ru.set_tinyasr_exclusions(&mut settings, &["uk".into()]).unwrap();
+        de.set_tinyasr_exclusions(&mut settings, &["fr".into()]).unwrap();
+        let saved = serde_json::to_vec(&settings).unwrap();
+        let mut restored: AppSettings = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(restored.tinyasr_excluded_languages[&ru.id], ["uk"]);
+        ru.set_tinyasr_exclusions(&mut restored, &[]).unwrap();
+        assert!(!restored.tinyasr_excluded_languages.contains_key(&ru.id));
+        assert_eq!(restored.tinyasr_excluded_languages[&de.id], ["fr"]);
+        assert_eq!(restored.selected_language, "auto");
+    }
+
+    #[test]
+    fn rejects_invalid_exclusions_before_writing_settings() {
+        let mut settings = AppSettings::default();
+        let mut model = catalog().find(|m| m.id == "tinyasr-uz").unwrap();
+        model.set_tinyasr_exclusions(&mut settings, &["en".into()]).unwrap();
+        for invalid in [vec!["uz", "en"], vec!["uz-Cyrl"], vec!["uk"], vec!["en", "en"]] {
+            let excluded = invalid.into_iter().map(String::from).collect::<Vec<_>>();
+            assert!(model.set_tinyasr_exclusions(&mut settings, &excluded).is_err());
+        }
+        model.engine_type = EngineType::TranscribeCpp;
+        assert!(model.set_tinyasr_exclusions(&mut settings, &[]).is_err());
+        assert_eq!(settings.tinyasr_excluded_languages[&model.id], ["en"]);
+    }
 
     #[test]
     fn packs_are_distinct_pinned_single_file_downloads() {

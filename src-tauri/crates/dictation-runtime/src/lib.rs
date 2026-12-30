@@ -253,7 +253,9 @@ fn run(engine: &mut Engine, audio: &[f32], o: &RunOptions) -> Result<Text> {
             )?
             .text
         }
-        Engine::TinyAsr(e) => e.transcribe(audio, o.language.as_deref())?,
+        Engine::TinyAsr(e) => {
+            e.transcribe(audio, o.language.as_deref(), &o.tinyasr_excluded_languages)?
+        }
         Engine::GigaAM(e) => e.transcribe(audio, &TranscribeOptions::default())?.text,
         Engine::Zapformer(e) => e.batch(audio, o.language.as_deref())?,
         Engine::Canary(e) => e.transcribe(audio, &options)?.text,

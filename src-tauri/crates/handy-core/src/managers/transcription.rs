@@ -1244,6 +1244,13 @@ impl TranscriptionManager {
                 "TinyAsr" | "GigaAMZapformer" | "GigaAMZapformerCompact" => {
                     options.language = (validated_language != "auto").then(|| validated_language.clone());
                     applied_language_hint = options.language.clone();
+                    if engine.kind == "TinyAsr" && options.language.is_none() {
+                        if let Some(excluded) = settings.tinyasr_excluded_languages.get(&active_model) {
+                            options.tinyasr_excluded_languages.clone_from(excluded);
+                            // Keep language-specific text processing aligned with the decoder.
+                            model_languages.retain(|tag| !tag.contains('-') && !excluded.contains(tag));
+                        }
+                    }
                 }
                 "Canary" => {
                     options.language =

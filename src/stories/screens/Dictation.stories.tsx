@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test'
 import { DictationSettings } from '../../features/dictation/DictationSettings'
 import type { DictationController } from '../../app/useIslandApp'
-import { dictationApi } from '../mocks/dictationApi'
+import { useDictationController } from '../../app/dictation/useDictationController'
+import { dictationApi, resetDictationPreview } from '../mocks/dictationApi'
 import { dictationModels, dictationSettings, gigaamRnnt, gigaamV4, gigaamV4Compact, parakeetEnglish, tinyAsr, tinyAsrFrench, tinyAsrPacks } from '../dictationFixtures'
 import { useState, type ComponentProps } from 'react'
 import { defaultDictationAppearance } from '../../shared/lib/dictationAppearance'
@@ -44,6 +45,52 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Models: Story = { name: 'Модели · русский язык' }
+export const TinyAsrAutoLanguages: Story = {
+  name: 'TinyASR · автоопределение русского и английского',
+  args: { page: 'general' },
+  parameters: { workshop: { width: 420 } },
+  beforeEach: async () => {
+    resetDictationPreview([{ ...tinyAsr, is_downloaded: true }])
+    await dictationApi.setActiveModel(tinyAsr.id)
+  },
+  render: function LanguageSettings(args) {
+    const controller = useDictationController(true, true)
+    return <DictationWorkshop args={{ ...args, controller }} />
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const group = { name: 'Языки автоопределения' }
+    const languages = within(await canvas.findByRole('group', group))
+    const english = languages.getByRole('checkbox', { name: /английский/i })
+    const russian = languages.getByRole('checkbox', { name: /русский/i })
+    const ukrainian = languages.getByRole('checkbox', { name: /украинский/i })
+    await expect(russian).toBeChecked()
+    await expect(english).toBeChecked()
+    await expect(ukrainian).toBeChecked()
+    await userEvent.click(ukrainian)
+    await waitFor(() => expect(ukrainian).not.toBeChecked())
+    await waitFor(() => expect(english).toBeEnabled())
+    await userEvent.click(english)
+    await waitFor(() => expect(english).not.toBeChecked())
+    await waitFor(() => expect(english).toBeEnabled())
+    await expect(russian).toBeDisabled()
+    await userEvent.click(english)
+    await waitFor(() => expect(russian).toBeEnabled())
+    await expect(english).toBeChecked()
+    await expect((await dictationApi.getAppSettings()).tinyasr_excluded_languages?.[tinyAsr.id]).toEqual(['uk'])
+
+    const picker = canvas.getByRole('button', { name: 'Язык речи' })
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(picker)
+    await userEvent.click(await body.findByRole('option', { name: /русский/i }))
+    await waitFor(() => expect(canvas.queryByRole('group', group)).not.toBeInTheDocument())
+    await waitFor(() => expect(picker).toBeEnabled())
+    await userEvent.click(picker)
+    await userEvent.click(await body.findByRole('option', { name: 'Определять' }))
+    const restored = within(await canvas.findByRole('group', group))
+    await expect(restored.getByRole('checkbox', { name: /украинский/i })).not.toBeChecked()
+  },
+}
 const chinese = tinyAsrPacks.find(pack => pack.id === 'tinyasr-zh')!
 export const TinyAsrScripts: Story = {
   name: 'TinyASR · выбор китайской письменности',

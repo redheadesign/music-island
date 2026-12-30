@@ -59,6 +59,9 @@ pub enum Request {
 #[derive(Default, Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RunOptions {
     pub language: Option<String>,
+    /// Catalog language codes to skip during TinyASR auto-detection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tinyasr_excluded_languages: Vec<String>,
     pub target_language: Option<String>,
     pub initial_prompt: Option<String>,
     pub translate: bool,
@@ -95,4 +98,24 @@ pub struct Device {
     pub kind: String,
     pub is_gpu: bool,
     pub memory_total: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tinyasr_exclusions_are_optional_on_the_wire() {
+        let legacy = serde_json::json!({
+            "language": null, "target_language": null, "initial_prompt": null, "translate": false
+        });
+        let mut options: RunOptions = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(options.tinyasr_excluded_languages.is_empty());
+        assert_eq!(serde_json::to_value(&options).unwrap(), legacy);
+
+        options.tinyasr_excluded_languages.push("uk".into());
+        let encoded = serde_json::to_value(&options).unwrap();
+        assert_eq!(encoded["tinyasr_excluded_languages"], serde_json::json!(["uk"]));
+        assert_eq!(serde_json::from_value::<RunOptions>(encoded).unwrap(), options);
+    }
 }

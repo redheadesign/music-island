@@ -28,7 +28,7 @@ const criticalStories = [
   'screens-dictationcompute--background-recognition', 'screens-dictationcompute--other-engine',
   'screens-dictation--catalog-cards-narrow', 'screens-dictation--giga-am-download', 'screens-dictation--giga-am-installed', 'screens-dictation--giga-am-reuse',
   'screens-dictation--tiny-asr-download', 'screens-dictation--tiny-asr-installed', 'screens-dictation--tiny-asr-scripts', 'screens-dictation--tiny-asr-another-pack',
-  'screens-dictation--tiny-asr-narrow',
+  'screens-dictation--tiny-asr-narrow', 'screens-dictation--tiny-asr-auto-languages',
   'molecules-modelcard--english-model-russian', 'molecules-modelcard--russian-model-english',
   'molecules-modelcard--failed-retry', 'molecules-modelcard--downloading',
   'molecules-modelcard--download', 'molecules-modelcard--compact', 'molecules-modelcard--english', 'molecules-modelcard--unrated',

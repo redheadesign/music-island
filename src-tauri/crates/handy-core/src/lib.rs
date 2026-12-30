@@ -342,6 +342,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             commands::models::delete_model,
             commands::models::cancel_download,
             commands::models::set_active_model,
+            commands::models::change_tinyasr_excluded_languages,
             commands::models::get_current_model,
             commands::models::get_transcription_model_status,
             commands::models::is_model_loading,

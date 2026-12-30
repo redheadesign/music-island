@@ -40,8 +40,13 @@ impl TinyAsr {
             .collect()
     }
 
-    pub fn transcribe(&self, audio: &[f32], hint: Option<&str>) -> Result<String> {
-        let candidates = language_candidates(&self.0.langs(), hint)?;
+    pub fn transcribe(
+        &self,
+        audio: &[f32],
+        hint: Option<&str>,
+        excluded: &[String],
+    ) -> Result<String> {
+        let candidates = language_candidates(&self.0.langs(), hint, excluded)?;
         // The iterator handles pauses, overlap and left context on long recordings.
         // Version 0.1.0 chooses the best candidate per piece, without a separate LID.
         let pieces = Transcription::new(&self.0, audio, &candidates, DEFAULT_BEAM);
@@ -78,7 +83,11 @@ fn catalog_code(code: &str) -> Option<&str> {
     })
 }
 
-fn language_candidates<'a>(codes: &[&'a str], hint: Option<&str>) -> Result<Vec<&'a str>> {
+fn language_candidates<'a>(
+    codes: &[&'a str],
+    hint: Option<&str>,
+    excluded: &[String],
+) -> Result<Vec<&'a str>> {
     let hint = hint.filter(|code| !matches!(*code, "auto" | ""));
     let candidates: Vec<_> = codes
         .iter()
@@ -86,14 +95,18 @@ fn language_candidates<'a>(codes: &[&'a str], hint: Option<&str>) -> Result<Vec<
         .filter(|code| match hint {
             Some(requested) => *code == requested || catalog_code(code) == Some(requested),
             // Compare languages, not different spellings of the same words.
-            None => catalog_code(code).is_some_and(|tag| !tag.contains('-')),
+            None => catalog_code(code).is_some_and(|tag| {
+                !tag.contains('-') && !excluded.iter().any(|skip| skip == tag)
+            }),
         })
         .collect();
     // Passing no matching languages to 0.1.0 would silently enable every variant.
-    ensure!(
-        !candidates.is_empty(),
-        "Unsupported language for this TinyASR pack"
-    );
+    if candidates.is_empty() {
+        return Err(match hint {
+            Some(_) => anyhow!("Unsupported language for this TinyASR pack"),
+            None => anyhow!("No languages enabled for TinyASR auto-detection"),
+        });
+    }
     Ok(candidates)
 }
 
@@ -117,22 +130,52 @@ mod tests {
     #[test]
     fn auto_compares_pack_languages_and_respects_explicit_scripts() {
         let pack = ["en", "ru", "uk"];
-        assert_eq!(language_candidates(&pack, None).unwrap(), pack);
-        assert_eq!(language_candidates(&pack, Some("ru")).unwrap(), ["ru"]);
-        assert!(language_candidates(&pack, Some("fr")).is_err());
+        assert_eq!(language_candidates(&pack, None, &[]).unwrap(), pack);
+        assert_eq!(language_candidates(&pack, Some("ru"), &[]).unwrap(), ["ru"]);
+        assert!(language_candidates(&pack, Some("fr"), &[]).is_err());
         let scripts = ["en", "uz-Latn", "uz-Cyrl", "uz-Latin-Russian"];
         assert_eq!(
-            language_candidates(&scripts, Some("auto")).unwrap(),
+            language_candidates(&scripts, Some("auto"), &[]).unwrap(),
             ["en", "uz-Latn"]
         );
         assert_eq!(
-            language_candidates(&scripts, Some("uz-Cyrl")).unwrap(),
+            language_candidates(&scripts, Some("uz-Cyrl"), &[]).unwrap(),
             ["uz-Cyrl"]
         );
         assert_eq!(
-            language_candidates(&["ar", "ar-EG", "ar-Gulf"], None).unwrap(),
+            language_candidates(&["ar", "ar-EG", "ar-Gulf"], None, &[]).unwrap(),
             ["ar"]
         );
+    }
+
+    #[test]
+    fn exclusions_only_narrow_auto_detection_within_the_current_pack() {
+        let pack = ["en", "ru", "uk"];
+        let excluded = ["uk".into(), "fr".into()];
+        for hint in [None, Some("auto"), Some("")] {
+            assert_eq!(language_candidates(&pack, hint, &excluded).unwrap(), ["en", "ru"]);
+        }
+        assert_eq!(language_candidates(&pack, Some("uk"), &excluded).unwrap(), ["uk"]);
+        assert_eq!(language_candidates(&pack, None, &["fr".into()]).unwrap(), pack);
+        assert_eq!(
+            language_candidates(&pack, None, &["en".into(), "uk".into()]).unwrap(),
+            ["ru"]
+        );
+        let all = pack.map(String::from);
+        assert!(language_candidates(&pack, None, &all).is_err());
+        assert_eq!(language_candidates(&pack, Some("ru"), &all).unwrap(), ["ru"]);
+    }
+
+    #[test]
+    fn exclusions_use_picker_codes_without_enabling_other_scripts() {
+        let pack = ["en", "uz-Latn", "uz-Cyrl", "uz-Latin-Russian"];
+        let excluded = ["uz".into()];
+        assert_eq!(language_candidates(&pack, None, &excluded).unwrap(), ["en"]);
+        assert_eq!(
+            language_candidates(&pack, Some("uz"), &excluded).unwrap(),
+            ["uz-Latn"]
+        );
+        assert!(language_candidates(&["sr", "sr_latn"], None, &["sr".into()]).is_err());
     }
 
     #[test]
@@ -149,7 +192,7 @@ mod tests {
             ("uz", "uz-Latn"),
         ] {
             assert_eq!(
-                language_candidates(&[actual], Some(requested)).unwrap(),
+                language_candidates(&[actual], Some(requested), &[]).unwrap(),
                 [actual]
             );
         }

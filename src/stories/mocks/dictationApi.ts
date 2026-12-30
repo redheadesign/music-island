@@ -3,7 +3,10 @@ import type { TranscribeAcceleratorSetting } from '../../shared/lib/dictationTyp
 import { dictationModels, dictationSettings } from '../dictationFixtures'
 let settings = structuredClone(dictationSettings)
 let models = structuredClone(dictationModels)
-export function resetDictationPreview() { settings = structuredClone(dictationSettings); models = structuredClone(dictationModels) }
+export function resetDictationPreview(availableModels = dictationModels) {
+  settings = structuredClone(dictationSettings)
+  models = structuredClone(availableModels)
+}
 const preview = {
   initialize: async () => {},
   getModelLoadStatus: async () => ({ is_loaded: false, current_model: null }),
@@ -16,6 +19,17 @@ const preview = {
   },
   changeGigaamBackgroundRecognition: async (enabled: boolean) => {
     settings = { ...settings, gigaam_background_recognition: enabled }
+    return null
+  },
+  changeSelectedLanguageSetting: async (language: string) => {
+    settings = { ...settings, selected_language: language }
+    return null
+  },
+  changeTinyasrExcludedLanguages: async (modelId: string, excludedLanguages: string[]) => {
+    const excluded = { ...settings.tinyasr_excluded_languages }
+    if (excludedLanguages.length) excluded[modelId] = excludedLanguages
+    else delete excluded[modelId]
+    settings = { ...settings, tinyasr_excluded_languages: excluded }
     return null
   },
   changeTranscribeGpuDevice: async (device: string | null) => {

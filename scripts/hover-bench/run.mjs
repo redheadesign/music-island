@@ -150,6 +150,50 @@ async function verifyCompactSpeech(modelDirectory) {
   return { vad: probe.vad, matched, backend: probe.backend }
 }
 
+// Only the freshly created, disposable Windows profile is used here. Route public
+// samples through History so this exercises the app's settings -> decoder path.
+async function verifyTinyAsrExclusions(settings, modelId, speechDir, samples) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const root = path.join(output, 'roaming', 'Music Island', 'dictation')
+  const invoke = (command, args = {}) => settings.evaluate(
+    ([name, params]) => window.__TAURI_INTERNALS__.invoke('plugin:dictation|' + name, params),
+    [command, args],
+  )
+  const change = excludedLanguages => invoke('change_tinyasr_excluded_languages', { modelId, excludedLanguages })
+  await change(['uk'])
+  await assert.rejects(() => change(['en', 'ru', 'uk']), /at least one language/)
+  const saved = await invoke('get_app_settings')
+  assert.equal(saved.selected_language, 'auto')
+  assert.deepEqual(saved.tinyasr_excluded_languages[modelId], ['uk'])
+  const results = []
+  for (const locale of ['ru_ru', 'en_us']) {
+    const source = samples.find(sample => sample.locale === locale)
+    const filename = locale + '.wav'
+    const wav = await readFile(path.join(speechDir, filename))
+    assert.equal(createHash('sha256').update(wav).digest('hex'), source.probeSha256)
+    await writeFile(path.join(root, 'recordings', filename), wav, { flag: 'wx' })
+    const db = new DatabaseSync(path.join(root, 'history.db'))
+    let id
+    try {
+      id = db.prepare(`INSERT INTO transcription_history (file_name, timestamp, title, transcription_text)
+        VALUES (?, unixepoch(), 'FLEURS', '')`).run(filename).lastInsertRowid
+    } finally { db.close() }
+    await invoke('retry_history_entry_transcription', { id })
+    const { entries } = await invoke('get_history_entries', { cursor: null, limit: 2 })
+    const recognized = entries.find(entry => entry.id === id)?.transcription_text
+    const words = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    const reference = words(source.reference)
+    const actual = new Set(words(recognized))
+    const matched = reference.filter(word => actual.has(word)).length
+    assert.ok(matched > 0 && matched >= reference.length * 0.4, locale + ' auto without uk: ' + recognized)
+    results.push({ locale, recognized, matched, words: reference.length })
+  }
+  await change([])
+  assert.equal((await invoke('get_app_settings')).tinyasr_excluded_languages[modelId], undefined)
+  console.log('TinyASR auto without uk passed', JSON.stringify(results))
+  return { excluded: ['uk'], results }
+}
+
 async function verifyTinyAsr(settings, speechDir) {
   assert.ok(settings, 'Owned Settings WebView not found')
   const { samples } = JSON.parse(await readFile(path.join(speechDir, 'sources.json'), 'utf8'))
@@ -172,6 +216,9 @@ async function verifyTinyAsr(settings, speechDir) {
     const run = await until(() => settings.evaluate(() => window.__hoverWorkload.finished && window.__hoverWorkload), 240000, 250)
     assert.ok(run && !run.error, id + ': ' + (run?.error || 'timed out'))
     assert.ok(run.spans.some(span => span.id === id && span.name === 'hash' && span.end != null), 'No native verification for ' + id)
+    const exclusions = id === 'tinyasr-en-ru-uk'
+      ? await verifyTinyAsrExclusions(settings, id, speechDir, samples)
+      : undefined
     const loaded = await settings.evaluate(async modelId => {
       const invoke = window.__TAURI_INTERNALS__.invoke
       await invoke('plugin:dictation|rescan_local_models')
@@ -187,7 +234,7 @@ async function verifyTinyAsr(settings, speechDir) {
     assert.equal(bytes.length, pack.size_bytes)
     assert.equal(sha256, pack.source.Url.sha256)
     assert.deepEqual([...loaded.languages].sort(), [...pack.supported_languages].sort(), id + ' language mismatch')
-    const entry = { id, ...loaded, sha256, removed: false, speech: [] }
+    const entry = { id, ...loaded, sha256, removed: false, speech: [], exclusions }
     publicResults.push(entry)
     for (const locale of samplePacks[id] ?? []) {
       const source = samples.find(sample => sample.locale === locale)

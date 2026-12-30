@@ -26,6 +26,8 @@ export const dictationApi = {
   changeSoundThemeSetting: (theme: string) => invoke<null>('plugin:dictation|change_sound_theme_setting', { theme }),
   changeTranslateToEnglishSetting: (enabled: boolean) => invoke<null>('plugin:dictation|change_translate_to_english_setting', { enabled }),
   changeSelectedLanguageSetting: (language: string) => invoke<null>('plugin:dictation|change_selected_language_setting', { language }),
+  changeTinyasrExcludedLanguages: (modelId: string, excludedLanguages: string[]) =>
+    invoke<null>('plugin:dictation|change_tinyasr_excluded_languages', { modelId, excludedLanguages }),
   changeOverlayPositionSetting: (position: string) => invoke<null>('plugin:dictation|change_overlay_position_setting', { position }),
   changeOverlayStyleSetting: (style: string) => invoke<null>('plugin:dictation|change_overlay_style_setting', { style }),
   changeDebugModeSetting: (enabled: boolean) => invoke<null>('plugin:dictation|change_debug_mode_setting', { enabled }),

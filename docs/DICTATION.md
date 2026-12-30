@@ -44,6 +44,12 @@ downloads intact.
    or use **Detect** to recognize languages within the active multilingual pack.
    To switch to a language in another pack, select that model in **Models**.
    The Chinese pack offers simplified and traditional output.
+4. With **Detect** selected, use **Languages for auto-detection** to keep only
+   the languages you speak. For example, uncheck Ukrainian in EN / RU / UK
+   to detect English and Russian. Keep at least one language selected.
+   The app remembers the selection for each pack. Explicitly choosing a
+   language overrides the checkboxes until you return to **Detect**.
+   Both new recordings and **History → Transcribe again** use these settings.
 
 After you stop recording, the native CPU recognizer processes speech locally.
 This integration also works with **History → Transcribe again**. It supports
@@ -488,7 +494,8 @@ It sets `MUSIC_ISLAND_TINYASR_VAD` to the absolute path of that
 on the runner before compiling the runtime DLL. TinyASR uses it for segmentation.
 The existing microphone detector stays separate. The optional
 `tinyasr_public_smoke` check exercises the packaged app on a disposable Windows
-desktop with public speech fixtures and all 38 language packs.
+desktop with public speech fixtures and all 38 language packs. It also checks
+Russian and English via History with Ukrainian excluded from detection.
 
 `npm run dictation:bundle` builds the pinned inference DLL and writes a manifest
 with dependency sizes and hashes. `npm run tauri:build -- --no-bundle` builds that
