@@ -200,7 +200,8 @@ The same portable installed the two published GigaAM packs through Settings, ver
 - Dictate a short phrase and a long recording with pauses. Check automatic
   recognition within the pack, explicit language selection, Chinese scripts,
   re-transcription from History, and insertion into an editor.
-- In **General → Speech language → Detect**, disable Ukrainian in EN / RU / UK.
+- On the installed EN / RU / UK card, uncheck Ukrainian. Check that the same
+  selection appears in **General → Speech language → Detect**.
   Check that English and Russian stay enabled. Disable English and confirm the
   last language cannot be unchecked. Re-enable English. Select Ukrainian
   explicitly, then return to Detect and verify Ukrainian remains unchecked.
@@ -211,6 +212,24 @@ The same portable installed the two published GigaAM packs through Settings, ver
   automatic and fixed language settings. It retries the Russian and English
   samples via History with Ukrainian excluded. It does not measure microphone
   capture, global shortcut handling or insertion.
+
+### Dictation startup on Windows
+
+The Windows workflow compares the previous and current first-packet wait
+with 50 synthetic 48 kHz input packets per setting. The log shows median and
+p95 times from the recorder start command and from packet delivery. This
+isolates the worker from hardware, keyboard, model loading and sound playback.
+The portable runtime probe reports the initial detector load in microseconds.
+
+On a Windows PC, compare a first press after enabling dictation, several
+ordinary presses, and presses with **Delay microphone close** enabled. In
+`%APPDATA%\Music Island\dictation\logs\lifecycle.log`, find `capture_start`.
+`input_to_ready_ms` runs from the coordinator receiving the shortcut input
+through the first sample acknowledgement. Check queue, pre-mic work,
+microphone request and first samples separately. Device resolution, detector
+wait and stream opening are parts of the microphone request. System input
+dispatch before the coordinator, overlay rendering and the audible cue fall
+outside this measurement. Confirm a quick stop prevents any late ready cue.
 
 ### General checks
 

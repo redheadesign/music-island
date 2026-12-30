@@ -7,7 +7,23 @@
 .dictation-auto-languages.ui-setting-row { gap: var(--space-2-5); }
 .dictation-auto-languages .ui-setting-row__control { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-start; }
 .dictation-auto-languages .ui-button { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
-.dictation-auto-languages .ui-button > svg { flex: none; }
+.dictation-model .dictation-auto-languages { min-height: 0; gap: var(--space-2); padding-block: 0; }
+.dictation-model .dictation-auto-languages .ui-setting-row__copy strong { font-size: var(--text-caption); }
+.dictation-auto-languages__box {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-unit);
+}
+.dictation-auto-languages [aria-checked='true'] .dictation-auto-languages__box {
+  color: var(--fg-on-solid);
+  border-color: var(--fg-primary);
+  background: var(--fg-primary);
+}
 .dictation-auto-languages .ui-button[aria-checked='true'] { background: var(--surface-selected); }
 .dictation-auto-languages .ui-button[aria-checked='false'] { color: var(--fg-secondary); }
 .dictation-page textarea { width: 100%; resize: vertical; line-height: var(--leading-body); margin-block: var(--space-3); }
@@ -134,6 +150,7 @@ dialog.dictation-confirm > div { width: auto; box-shadow: none; }
 .dictation-model__details { flex: 1; min-width: 0; }
 .dictation-model__details > .dark-select { width: 100%; }
 .dictation-model__badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.dictation-model__badges:first-child { margin-top: 0; }
 .dictation-model__loaded { color: var(--fg-muted); font-size: var(--text-small); padding-inline: var(--space-1); }
 .dictation-model__actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; gap: var(--space-2); }
 .dictation-model__delete { margin-left: auto; }

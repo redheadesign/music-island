@@ -71,6 +71,86 @@ fn resampler_frame_size_follows_the_vad_backend() {
 }
 
 #[test]
+fn ready_requires_active_audio_and_is_cancelled_by_an_early_stop() {
+    let mut processor = CaptureProcessor::new(48_000, None, None, None, Instant::now());
+    let (mut input, mut ring) = RingBuffer::new(2048);
+    let transport = CaptureTransportState::default();
+    let (tx, rx) = mpsc::channel();
+    processor.begin_recording(VadPolicy::Offline, tx);
+    assert_eq!(processor.drain(&mut ring, ChunkDisposition::Capture), 0);
+    assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    processor.cancel_ready_signal();
+    AudioRecorder::write_input_to_ring(&[0.2f32; 480], 1, None, &mut input, &transport);
+    assert_eq!(processor.drain(&mut ring, ChunkDisposition::Capture), 480);
+    assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected)));
+
+    let (tx, rx) = mpsc::channel();
+    processor.begin_recording(VadPolicy::Offline, tx);
+    // The first real callback counts even if silent and shorter than a VAD frame.
+    AudioRecorder::write_input_to_ring(&[0.0f32; 480], 1, None, &mut input, &transport);
+    assert_eq!(processor.drain(&mut ring, ChunkDisposition::Capture), 480);
+    assert_eq!(rx.try_recv(), Ok(()));
+    assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected)));
+}
+
+#[test]
+#[cfg(target_os = "windows")]
+#[ignore = "timing probe runs separately on the Windows runner"]
+fn windows_capture_start_latency() {
+    // Same recorder worker, input ring and first-sample acknowledgement as
+    // a real capture. No device, shortcut dispatch, model load or audio output.
+    fn measure(poll: Duration, packet_delay: Duration) -> (u128, u128) {
+        let (mut input, ring) = RingBuffer::new(2048);
+        let transport = Arc::new(CaptureTransportState::default());
+        let consumer_transport = Arc::clone(&transport);
+        let (commands, receiver) = mpsc::channel();
+        let (armed, started) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let processor = CaptureProcessor::new(48_000, None, None, None, Instant::now());
+            armed.send(()).unwrap();
+            run_consumer(
+                processor, ring, receiver, consumer_transport,
+                Arc::new(AtomicBool::new(false)), poll,
+            );
+        });
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (ready, signal) = mpsc::channel();
+        let start = Instant::now();
+        commands.send(Cmd::Start(VadPolicy::Offline, start, ready)).unwrap();
+        thread::sleep(packet_delay);
+        assert!(matches!(signal.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        let packet = Instant::now();
+        AudioRecorder::write_input_to_ring(&[0.125f32; 480], 1, None, &mut input, &transport);
+        signal.recv_timeout(Duration::from_secs(5)).unwrap();
+        let observed = Instant::now();
+        commands.send(Cmd::Shutdown).unwrap();
+        worker.join().unwrap();
+        ((observed - start).as_micros(), (observed - packet).as_micros())
+    }
+
+    let mut groups = [Vec::new(), Vec::new()];
+    let intervals = [super::CONSUMER_POLL_INTERVAL, super::FIRST_PACKET_POLL];
+    for trial in 0..50 {
+        // Vary the first callback's phase within a typical 10 ms input period.
+        let delay = Duration::from_millis(1 + trial % 10);
+        for n in 0..2 {
+            let group = ((trial + n) % 2) as usize;
+            groups[group].push(measure(intervals[group], delay));
+        }
+    }
+    for (group, samples) in groups.iter().enumerate() {
+        let mut start: Vec<_> = samples.iter().map(|s| s.0).collect();
+        let mut packet: Vec<_> = samples.iter().map(|s| s.1).collect();
+        start.sort_unstable();
+        packet.sort_unstable();
+        println!(
+            "capture_latency synthetic_48khz trials=50 poll_ms={} start_to_ready_us_p50={} p95={} packet_to_ready_us_p50={} p95={}",
+            intervals[group].as_millis(), start[24], start[47], packet[24], packet[47]
+        );
+    }
+}
+
+#[test]
 fn idle_chunks_are_discarded_without_reaching_the_recording() {
     let mut processor = CaptureProcessor::new(16_000, None, None, None, Instant::now());
     processor.process_raw_chunk(&[1.0; 480], ChunkDisposition::Discard);
@@ -103,6 +183,7 @@ fn shutdown_is_processed_without_audio_samples() {
             cmd_rx,
             Arc::new(CaptureTransportState::default()),
             Arc::new(AtomicBool::new(false)),
+            super::FIRST_PACKET_POLL,
         );
         let _ = done_tx.send(());
     });
@@ -270,6 +351,7 @@ fn repeated_start_stop_cycles_resume_capture_without_leaking_samples() {
             cmd_rx,
             consumer_transport,
             Arc::new(AtomicBool::new(false)),
+            super::FIRST_PACKET_POLL,
         );
     });
 
@@ -375,6 +457,7 @@ fn missing_callback_at_stop_marks_stream_for_rebuild_and_returns_samples() {
             cmd_rx,
             worker_transport,
             stream_error,
+            super::FIRST_PACKET_POLL,
         );
     });
 

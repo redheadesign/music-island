@@ -134,7 +134,7 @@ async fn initialize(app: AppHandle) -> Result<(), String> {
             Some(history) => history.inner().clone(),
             None => Arc::new(HistoryManager::new(&app).map_err(|e| e.to_string())?),
         };
-        app.manage(audio);
+        app.manage(Arc::clone(&audio));
         app.manage(models);
         app.manage(transcription);
         app.manage(history);
@@ -151,6 +151,16 @@ async fn initialize(app: AppHandle) -> Result<(), String> {
         commands::initialize_shortcuts(app.clone())?;
         *ready = true;
         ENABLED.store(true, std::sync::atomic::Ordering::Release);
+        // Build the detector while dictation is idle. This does not open a device.
+        // If setup fails or the first press arrives early, stream startup still
+        // ensures the same recorder under its mutex and reports any error there.
+        let _ = std::thread::Builder::new().name("dictation-vad".into()).spawn(move || {
+            if is_enabled() {
+                if let Err(error) = audio.preload_vad() {
+                    log::debug!("VAD pre-load failed: {error}");
+                }
+            }
+        });
         Ok(())
     })
     .await

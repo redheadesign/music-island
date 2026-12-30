@@ -20,6 +20,12 @@ text editor. The default recording mode opens the microphone only while recordin
 the default idle model timeout is five minutes. Better Voice is independent: select
 its virtual input explicitly if you want to recognize processed audio.
 
+Dictation prepares the speech detector in the background when enabled. The
+ready cue still waits for the first input samples. For several recordings in
+quick succession, **Advanced → Recording → Delay microphone close** keeps the
+input stream open for 30 seconds after each recording. The app discards audio
+between recordings. This option is off by default.
+
 In **Dictation → Advanced → Compute**, select Automatic, CPU or Vulkan for
 GGML/GGUF models such as GigaAM v3 E2E RNN-T Q8. Vulkan appears when a compatible
 GPU is detected and can use a specific graphics card. A change takes effect on
@@ -44,8 +50,10 @@ downloads intact.
    or use **Detect** to recognize languages within the active multilingual pack.
    To switch to a language in another pack, select that model in **Models**.
    The Chinese pack offers simplified and traditional output.
-4. With **Detect** selected, use **Languages for auto-detection** to keep only
-   the languages you speak. For example, uncheck Ukrainian in EN / RU / UK
+4. On the installed model card, use **Languages for auto-detection** to keep
+   only the languages you speak. If you picked a specific speech language,
+   enable detection on the card first. The same checkboxes appear under
+   **General → Speech language → Detect**. Uncheck Ukrainian in EN / RU / UK
    to detect English and Russian. Keep at least one language selected.
    The app remembers the selection for each pack. Explicitly choosing a
    language overrides the checkboxes until you return to **Detect**.

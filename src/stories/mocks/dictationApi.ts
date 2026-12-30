@@ -3,13 +3,15 @@ import type { TranscribeAcceleratorSetting } from '../../shared/lib/dictationTyp
 import { dictationModels, dictationSettings } from '../dictationFixtures'
 let settings = structuredClone(dictationSettings)
 let models = structuredClone(dictationModels)
-export function resetDictationPreview(availableModels = dictationModels) {
+let loadedModelId: string | null = null
+export function resetDictationPreview(availableModels = dictationModels, loaded: string | null = null) {
   settings = structuredClone(dictationSettings)
   models = structuredClone(availableModels)
+  loadedModelId = loaded
 }
 const preview = {
   initialize: async () => {},
-  getModelLoadStatus: async () => ({ is_loaded: false, current_model: null }),
+  getModelLoadStatus: async () => ({ is_loaded: loadedModelId !== null, current_model: loadedModelId }),
   getStatus: async () => ({revision: 1, operationId: 0, phase: 'idle' as const, ready: false, text: '', error: null}),
   getAvailableOutputDevices: async () => [{ index: '0', name: 'Speakers (USB Audio)', is_default: true }],
   getAvailableAccelerators: async () => ({transcribe: ['auto', 'cpu', 'vulkan'], ort: ['auto', 'cpu'], gpu_devices: [{id: 'preview', name: 'Preview GPU', total_vram_mb: 8192}]}),

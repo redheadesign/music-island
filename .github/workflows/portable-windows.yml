@@ -125,6 +125,8 @@ jobs:
           retention-days: 7
       - name: Test native libraries
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace --lib -j 2
+      - name: Compare first audio packet readiness on Windows
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace --lib -j 2 windows_capture_start_latency -- --ignored --nocapture
       - name: Check native application
         run: cargo check --locked --manifest-path src-tauri/Cargo.toml -j 2
 

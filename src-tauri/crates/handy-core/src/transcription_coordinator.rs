@@ -168,6 +168,7 @@ enum Effect {
     Start {
         binding_id: String,
         hotkey_string: String,
+        pressed_at: Instant,
     },
     Stop {
         binding_id: String,
@@ -525,6 +526,7 @@ impl CoordinatorState {
         Effect::Start {
             binding_id,
             hotkey_string,
+            pressed_at,
         }
     }
 
@@ -691,8 +693,9 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
         Effect::Start {
             binding_id,
             hotkey_string,
+            pressed_at,
         } => {
-            let started = start(app, &binding_id, &hotkey_string);
+            let started = start(app, &binding_id, &hotkey_string, pressed_at);
             state.on_start_result(&binding_id, started);
         }
         Effect::Stop {
@@ -704,12 +707,12 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
 
 /// Execute a start effect; returns whether recording actually began, so the
 /// state machine can roll back its optimistic transition on failure.
-fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
+fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str, pressed_at: Instant) -> bool {
     let Some(action) = ACTION_MAP.get(binding_id) else {
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
     };
-    action.start(app, binding_id, hotkey_string);
+    action.start(app, binding_id, hotkey_string, pressed_at);
     let recording = app
         .try_state::<Arc<AudioRecordingManager>>()
         .is_some_and(|a| a.is_recording());
@@ -1130,6 +1133,29 @@ mod tests {
     }
 
     const OTHER_BINDING: &str = "transcribe_with_post_process";
+
+    #[test]
+    fn start_preserves_the_original_input_time_even_when_queued_behind_processing() {
+        let now = Instant::now();
+        for busy in [false, true] {
+            let mut state = CoordinatorState::new();
+            if busy {
+                drive_into_processing(&mut state, now);
+            }
+            let received_at = now + Duration::from_millis(250);
+            let mut press = toggle_input(false);
+            press.received_at = received_at;
+            let immediate = state.on_queued_input(press);
+            let effect = if busy {
+                assert!(immediate.is_none());
+                state.on_processing_finished()
+            } else {
+                immediate
+            };
+            assert!(matches!(effect, Some(Effect::Start { pressed_at, .. }) if pressed_at == received_at));
+            assert_eq!(state.hold.as_ref().unwrap().pressed_at, received_at);
+        }
+    }
 
     /// Only one press can be pending. Once a binding has claimed it, a toggle
     /// for a different binding is ignored (as it is while recording) instead of

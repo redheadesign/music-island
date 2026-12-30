@@ -2,11 +2,12 @@ import { useMemo, useRef } from 'react'
 import type { DictationController } from '../../app/useIslandApp'
 import type { ModelInfo } from '../../shared/lib/dictationTypes'
 import { Button, SettingRow } from '../../shared/ui/SettingsControls'
-import { Check, Square } from '../../shared/ui/SettingsIcons'
+import { Check } from '../../shared/ui/SettingsIcons'
 import { Select } from '../../shared/ui/Select'
+import { detectionLanguages } from './modelCatalog'
 
-export function DictationLanguage({ controller: c, model, locale }: {
-  controller: DictationController; model: ModelInfo; locale: 'ru' | 'en'
+export function DictationLanguage({ controller: c, model, locale, inModelCard = false }: {
+  controller: DictationController; model: ModelInfo; locale: 'ru' | 'en'; inModelCard?: boolean
 }) {
   const saving = useRef(false)
   const options = useMemo(() => {
@@ -30,12 +31,17 @@ export function DictationLanguage({ controller: c, model, locale }: {
       ?? options.find(o => o.value === saved.split(/[-_]/)[0] || (o.value === 'nb' && saved === 'no'))?.value
       ?? (model.supports_language_detection ? 'auto' : options[0].value)
     : saved
-  // Script variants can be selected explicitly, but do not compete in detection.
-  const candidates = tinyAsr && model.supports_language_detection && language === 'auto'
-    ? options.filter(o => !o.value.includes('-')) : []
+  const automatic = language === 'auto'
+  const codes = detectionLanguages(model)
+  const candidates = options.filter(o => codes.includes(o.value))
   const excluded = settings.tinyasr_excluded_languages?.[model.id] ?? []
   const enabledCount = candidates.filter(o => !excluded.includes(o.value)).length
   const busy = c.busy === 'tinyasr-languages' || c.busy === 'speech-language'
+    || c.busy === 'select-model' || c.busy === `delete:${model.id}`
+  const fixed = !automatic && inModelCard && settings.selected_model === model.id
+  const fixedLanguage = options.find(o => o.value === language)?.label
+  const minimumHint = ru ? 'Оставьте хотя бы один язык.' : 'Keep at least one language enabled.'
+  const fixedHint = ru ? `Язык речи выбран вручную (${fixedLanguage}).` : `Speech language is set to ${fixedLanguage}.`
   const save = (id: string, action: () => Promise<unknown>) => {
     // Each change is based on the last persisted set. Wait for its refresh.
     if (saving.current) return
@@ -43,28 +49,32 @@ export function DictationLanguage({ controller: c, model, locale }: {
     void c.run(id, action, 'settings').catch(() => {}).finally(() => { saving.current = false })
   }
   const toggle = (code: string) => {
-    const next = candidates.map(o => o.value).filter(value => value === code ? !excluded.includes(value) : excluded.includes(value))
+    const next = codes.filter(value => value === code ? !excluded.includes(value) : excluded.includes(value))
     if (next.length === candidates.length) return
     save('tinyasr-languages', () => c.api.changeTinyasrExcludedLanguages(model.id, next))
   }
+  const setLanguage = (next: string) => save('speech-language', () => c.api.changeSelectedLanguageSetting(next))
 
   return <>
-    <SettingRow label={label}>
+    {!inModelCard && <SettingRow label={label}>
       <Select ariaLabel={label} value={language} disabled={busy}
         options={model.supports_language_detection ? [detect, ...options] : options}
-        onChange={next => save('speech-language', () => c.api.changeSelectedLanguageSetting(next))} />
-    </SettingRow>
-    {candidates.length > 1 && <SettingRow className="dictation-auto-languages"
+        onChange={setLanguage} />
+    </SettingRow>}
+    {(inModelCard || automatic) && candidates.length > 1 && <SettingRow className="dictation-auto-languages"
       label={ru ? 'Языки автоопределения' : 'Languages for auto-detection'}
-      hint={enabledCount <= 1 ? ru ? 'Оставьте хотя бы один язык.' : 'Keep at least one language enabled.' : undefined}>
+      hint={!automatic ? fixedHint : enabledCount <= 1 ? minimumHint : undefined}>
       {candidates.map(({ value, label }) => {
         const checked = !excluded.includes(value)
-        const Icon = checked ? Check : Square
         return <Button key={value} size="compact" role="checkbox" aria-checked={checked}
-          disabled={busy || (checked && enabledCount === 1)} onClick={() => toggle(value)}>
-          <Icon size={15} aria-hidden="true" />{label}
+          disabled={busy || fixed || (checked && enabledCount === 1)} onClick={() => toggle(value)}>
+          <span className="dictation-auto-languages__box" aria-hidden="true">{checked && <Check size={12} weight="bold" />}</span>
+          {label}
         </Button>
       })}
+      {fixed && <Button size="compact" disabled={busy} onClick={() => setLanguage('auto')}>
+        {ru ? 'Включить автоопределение' : 'Enable auto-detection'}
+      </Button>}
     </SettingRow>}
   </>
 }

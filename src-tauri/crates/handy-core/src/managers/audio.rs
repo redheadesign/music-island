@@ -372,11 +372,22 @@ fn create_audio_recorder(
 
 /* ──────────────────────────────────────────────────────────────── */
 
+/// Per-start timings travel with the readiness signal so a later device switch
+/// or recording cannot change the numbers. Reusing an open stream skips all three.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct StreamStartTiming {
+    pub device_resolve: Duration,
+    pub vad_wait: Duration,
+    pub open: Duration,
+    pub reused: bool,
+}
+
 /// One recording session's first-sample notification. Waiting on this never
 /// blocks the shortcut coordinator: callers hand it to a dedicated worker.
 pub struct RecordingReadiness {
     receiver: mpsc::Receiver<()>,
     generation: u64,
+    pub(crate) timing: StreamStartTiming,
 }
 
 impl RecordingReadiness {
@@ -665,6 +676,10 @@ impl AudioRecordingManager {
     }
 
     pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
+        self.ensure_microphone_stream().map(|_| ())
+    }
+
+    fn ensure_microphone_stream(&self) -> anyhow::Result<StreamStartTiming> {
         let mut open_flag = self.is_open.lock().unwrap();
         if *open_flag {
             // `is_open` only records that we opened a stream at some point, not
@@ -683,7 +698,10 @@ impl AudioRecordingManager {
                 // try_start_recording this now fires on every keypress in
                 // always-on mode.
                 trace!("Microphone stream already active");
-                return Ok(());
+                return Ok(StreamStartTiming {
+                    reused: true,
+                    ..Default::default()
+                });
             }
 
             warn!("Microphone stream is no longer running (device disconnected?); reopening");
@@ -750,11 +768,12 @@ impl AudioRecordingManager {
                     .map_err(|e| anyhow::anyhow!("Failed to open recorder: {}", e))?;
             }
         }
+        let open_elapsed = open_started.elapsed();
         debug!(
             "mic stream breakdown: device_resolve={:?} vad_ensure={:?} open={:?}",
             resolve_elapsed,
             vad_elapsed,
-            open_started.elapsed()
+            open_elapsed
         );
         drop(recorder_opt);
 
@@ -773,7 +792,12 @@ impl AudioRecordingManager {
             "Microphone stream initialized in {:?}",
             start_time.elapsed()
         );
-        Ok(())
+        Ok(StreamStartTiming {
+            device_resolve: resolve_elapsed,
+            vad_wait: vad_elapsed,
+            open: open_elapsed,
+            reused: false,
+        })
     }
 
     pub fn stop_microphone_stream(&self) {
@@ -859,11 +883,11 @@ impl AudioRecordingManager {
             // but if the capture worker died (device disconnect), it rebuilds
             // the stream instead of leaving every subsequent start wedged on
             // "Recorder not available".
-            if let Err(e) = self.start_microphone_stream() {
+            let timing = self.ensure_microphone_stream().map_err(|e| {
                 let msg = format!("{e}");
                 error!("Failed to open microphone stream: {msg}");
-                return Err(msg);
-            }
+                msg
+            })?;
 
             if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
                 match rec.start(vad_policy) {
@@ -880,6 +904,7 @@ impl AudioRecordingManager {
                         return Ok(RecordingReadiness {
                             receiver,
                             generation,
+                            timing,
                         });
                     }
                     Err(error) => return Err(format!("Failed to start recorder: {error}")),

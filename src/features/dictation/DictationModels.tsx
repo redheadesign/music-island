@@ -7,9 +7,10 @@ import { Button, Notice, Input, SearchField, SettingsIconButton, Switch } from '
 import { ActionMenu, Select } from '../../shared/ui/Select'
 import { Modal } from '../../shared/ui/Modal'
 import { ModelCard } from './ModelCard'
+import { DictationLanguage } from './DictationLanguage'
 import { HandyImport } from './HandyImport'
 import { SettingsDisclosure } from '../../shared/ui/SettingsDisclosure'
-import { catalogLanguages, formatDownloadBytes, gigaamCompactId, gigaamStreamingId, groupModels, modelDownloadSize, modelLanguages, modelNotice } from './modelCatalog'
+import { catalogLanguages, detectionLanguages, formatDownloadBytes, gigaamCompactId, gigaamStreamingId, groupModels, modelDownloadSize, modelLanguages, modelNotice } from './modelCatalog'
 import './DictationModelsLead.css'
 
 export function DictationModels({ controller: c, locale }: { controller: DictationController; locale: 'ru' | 'en' }) {
@@ -69,6 +70,8 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
       model={model}
       locale={locale}
       catalogLanguage={groups.catalogLanguage}
+      detectionControls={model.is_downloaded && !downloading && detectionLanguages(model).length > 1
+        ? <DictationLanguage controller={c} model={model} locale={locale} inModelCard /> : null}
       languageSelector={packs.length > 1 && !downloading ? <Select
         ariaLabel={ru ? 'Языковой пакет TinyASR' : 'TinyASR language pack'}
         value={model.id}
@@ -79,7 +82,7 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
       recognitionActive={recognitionActive}
       loaded={data.modelStatus?.is_loaded && data.modelStatus.current_model === model.id}
       downloading={downloading}
-      busy={c.busy === `delete:${model.id}` || c.busy === 'select-model'}
+      busy={c.busy === `delete:${model.id}` || c.busy === 'select-model' || c.busy === 'tinyasr-languages' || c.busy === 'speech-language'}
       progress={c.progress[model.id]}
       error={errors[model.id]}
       onDownload={() => setConfirmation({ model, action: 'download' })}

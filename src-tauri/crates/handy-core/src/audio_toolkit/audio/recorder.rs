@@ -32,6 +32,10 @@ enum Cmd {
 // during normal 10 ms drains.
 const AUDIO_RING_SECONDS: usize = 2;
 const CONSUMER_POLL_INTERVAL: Duration = Duration::from_millis(10);
+// Only the first input packet is on the readiness path. Limit fast polling
+// to the initial 200 ms, even if a driver never produces any callbacks.
+const FIRST_PACKET_POLL: Duration = Duration::from_millis(1);
+const FIRST_PACKET_WINDOW: Duration = Duration::from_millis(200);
 const MAX_DRAIN_CHUNK: Duration = Duration::from_millis(50);
 const PAUSE_ACK_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -225,7 +229,7 @@ impl AudioRecorder {
 
                 log::info!(
                     "Using device: {:?}\nSample rate: {}\nChannels: {}\nFormat: {:?}",
-                    thread_device.name(),
+                    device_name,
                     sample_rate,
                     channels,
                     config.sample_format()
@@ -334,6 +338,7 @@ impl AudioRecorder {
                         cmd_rx,
                         transport,
                         Arc::clone(&stream_error),
+                        FIRST_PACKET_POLL,
                     );
                     drop(stream);
                 }
@@ -564,6 +569,12 @@ impl AudioRecorder {
         // a non-native rate which can cause issues on some devices (Bluetooth
         // codecs, certain ALSA drivers, etc.).
         let default_config = device.default_input_config()?;
+        // The native float format is already the highest ranked option. Avoid
+        // a full WASAPI capability scan before the first capture on Windows.
+        #[cfg(target_os = "windows")]
+        if default_config.sample_format() == cpal::SampleFormat::F32 {
+            return Ok(default_config);
+        }
         let target_rate = default_config.sample_rate();
 
         // Try to find the best sample format at the device's default rate
@@ -928,6 +939,7 @@ fn run_consumer(
     cmd_rx: mpsc::Receiver<Cmd>,
     transport: Arc<CaptureTransportState>,
     stream_error: Arc<AtomicBool>,
+    first_packet_poll: Duration,
 ) {
     let mut recording = false;
     let mut stream_error_logged = false;
@@ -942,7 +954,14 @@ fn run_consumer(
                 Err(mpsc::TryRecvError::Disconnected) => return,
             }
         } else {
-            match cmd_rx.recv_timeout(CONSUMER_POLL_INTERVAL) {
+            let wait = if processor.awaiting_first_captured_chunk
+                .is_some_and(|at| at.elapsed() < FIRST_PACKET_WINDOW)
+            {
+                first_packet_poll
+            } else {
+                CONSUMER_POLL_INTERVAL
+            };
+            match cmd_rx.recv_timeout(wait) {
                 Ok(command) => Some(command),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,

@@ -5,6 +5,12 @@ export const gigaamCompactId = 'gigaam-v4-rnnt-compact'
 export const gigaamStreamingId = 'gigaam-v4-rnnt'
 const defaultTinyAsrId = 'tinyasr-en-ru-uk'
 
+// Script variants can be selected explicitly, but do not compete in detection.
+export function detectionLanguages(model: ModelInfo) {
+  return model.engine_type === 'TinyAsr' && model.supports_language_detection
+    ? model.supported_languages.filter(code => !code.includes('-')) : []
+}
+
 function gigaamV4Variants(models: ModelInfo[], selected: string | undefined) {
   const compact = models.find(model => model.id === gigaamCompactId)
   const streaming = models.find(model => model.id === gigaamStreamingId)

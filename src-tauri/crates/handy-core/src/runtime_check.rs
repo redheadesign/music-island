@@ -30,9 +30,11 @@ pub fn run(
     let started = Instant::now();
     crate::runtime::initialize()?;
     let mut report = json!({"abi":1,"devices":crate::runtime::devices()?,"initializeMs":started.elapsed().as_millis()});
+    let vad_started = Instant::now();
     let mut vad = crate::runtime::RemoteVad::new(
         &crate::portable::resources().join("resources/models/silero_vad_v4.onnx"),
     )?;
+    report["vadLoadUs"] = json!(vad_started.elapsed().as_micros());
     for _ in 0..4 {
         let probability = vad.compute(&[0.0; 480])?;
         if !(0.0..=1.0).contains(&probability) {

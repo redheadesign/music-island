@@ -84,7 +84,7 @@ async fn complete_scheduled_insertion<E>(
 
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
-    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str, pressed_at: Instant);
     fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
 }
 
@@ -509,25 +509,21 @@ pub(crate) async fn process_transcription_output(
 }
 
 impl ShortcutAction for TranscribeAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str, pressed_at: Instant) {
+        let start_time = Instant::now();
         crate::focus_target::capture();
         if !crate::status::begin(app) { return; }
-        let start_time = Instant::now();
+        let operation = crate::status::snapshot().operation_id;
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
         // Load model in the background
         let tm = app.state::<Arc<TranscriptionManager>>();
         let rm = app.state::<Arc<AudioRecordingManager>>();
 
-        // Load ASR model and VAD model in parallel
+        // VAD is prepared when dictation is enabled. Stream startup retries
+        // it if necessary without spawning a new thread on every keypress.
         let kickoff_started = Instant::now();
         tm.initiate_model_load();
-        let rm_clone = Arc::clone(&rm);
-        std::thread::spawn(move || {
-            if let Err(e) = rm_clone.preload_vad() {
-                debug!("VAD pre-load failed: {}", e);
-            }
-        });
         let kickoff_elapsed = kickoff_started.elapsed();
 
         // Don't open the mic if nothing can transcribe the recording; the load
@@ -576,7 +572,7 @@ impl ShortcutAction for TranscribeAction {
         if model_supports_streaming {
             tm.start_stream();
         } else if selected_model_info.as_ref().is_some_and(|info| info.supports_background_recognition) {
-            tm.start_gigaam_predecode(&settings, crate::status::snapshot().operation_id);
+            tm.start_gigaam_predecode(&settings, operation);
         }
         let plan_elapsed = plan_started.elapsed();
 
@@ -604,11 +600,13 @@ impl ShortcutAction for TranscribeAction {
         let recording_start_time = Instant::now();
         match rm.try_start_recording(&binding_id, vad_policy) {
             Ok(readiness) => {
+                let accepted = Instant::now();
                 debug!(
                     "Recording request accepted in {:?}; waiting for first microphone samples",
-                    recording_start_time.elapsed()
+                    accepted.duration_since(recording_start_time)
                 );
                 let generation = readiness.generation();
+                let timing = readiness.timing;
                 let app_clone = app.clone();
                 let rm_clone = Arc::clone(&rm);
                 std::thread::spawn(move || {
@@ -616,6 +614,7 @@ impl ShortcutAction for TranscribeAction {
                         debug!("Microphone readiness wait ended without receiving samples");
                         return;
                     }
+                    let samples_received = Instant::now();
 
                     // Development-only preview hook for evaluating the brief
                     // arming animation on hardware that normally starts too fast
@@ -650,6 +649,23 @@ impl ShortcutAction for TranscribeAction {
                     if rm_clone.is_recording_readiness_current(generation) {
                         rm_clone.apply_mute();
                     }
+
+                    // Report only after the ready cue. Use this operation's
+                    // stamps, excluding any preview delay, sound or mute work.
+                    crate::diagnostics::event(&format!(
+                        "operation={operation} capture_start input_to_ready_ms={} queue_ms={} \
+                         pre_mic_ms={} mic_request_ms={} device_resolve_ms={} vad_wait_ms={} \
+                         open_ms={} first_samples_ms={} reused={}",
+                        samples_received.duration_since(pressed_at).as_millis(),
+                        start_time.duration_since(pressed_at).as_millis(),
+                        recording_start_time.duration_since(start_time).as_millis(),
+                        accepted.duration_since(recording_start_time).as_millis(),
+                        timing.device_resolve.as_millis(),
+                        timing.vad_wait.as_millis(),
+                        timing.open.as_millis(),
+                        samples_received.duration_since(accepted).as_millis(),
+                        timing.reused,
+                    ));
                 });
             }
             Err(e) => {
@@ -1012,7 +1028,7 @@ impl ShortcutAction for TranscribeAction {
 struct CancelAction;
 
 impl ShortcutAction for CancelAction {
-    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str, _pressed_at: Instant) {
         utils::cancel_current_operation(app);
     }
 
@@ -1025,7 +1041,7 @@ impl ShortcutAction for CancelAction {
 struct TestAction;
 
 impl ShortcutAction for TestAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str, _pressed_at: Instant) {
         log::info!(
             "Shortcut ID '{}': Started - {} (App: {})", // Changed "Pressed" to "Started" for consistency
             binding_id,

@@ -13,6 +13,7 @@ export interface ModelCardProps {
   locale: 'ru' | 'en'
   catalogLanguage?: string
   languageSelector?: ReactNode
+  detectionControls?: ReactNode
   selected?: boolean
   recognitionActive?: boolean
   loaded?: boolean
@@ -27,7 +28,7 @@ export interface ModelCardProps {
 }
 
 /** The same content hierarchy for catalog, installed and imported models. */
-export function ModelCard({ children, model, locale, catalogLanguage, languageSelector, selected, recognitionActive, loaded, downloading = model.is_downloading, busy, progress = 0, error, onDownload, onSelect, onCancel, onDelete }: ModelCardProps) {
+export function ModelCard({ children, model, locale, catalogLanguage, languageSelector, detectionControls, selected, recognitionActive, loaded, downloading = model.is_downloading, busy, progress = 0, error, onDownload, onSelect, onCancel, onDelete }: ModelCardProps) {
   const ru = locale === 'ru'
   const recommendation = modelRecommendation(model, locale, catalogLanguage)
   return <article className="dictation-model" data-selected={selected || undefined} aria-label={model.name}>
@@ -37,9 +38,10 @@ export function ModelCard({ children, model, locale, catalogLanguage, languageSe
     {model.engine_type === 'TinyAsr'
       ? <p className="dictation-model__description">{ru ? 'Распознаёт речь на компьютере после остановки записи.' : 'Transcribes on your computer after you stop recording.'}</p>
       : <ModelRatings model={model} locale={locale} />}
+    {detectionControls}
     <footer className="dictation-model__footer">
       <div className="dictation-model__details">
-        {languageSelector ?? <p className="dictation-model__description">{modelLanguages(model, locale)}{model.supports_streaming ? ru ? ' · Текст во время записи' : ' · Live transcription' : ''}</p>}
+        {!detectionControls && (languageSelector ?? <p className="dictation-model__description">{modelLanguages(model, locale)}{model.supports_streaming ? ru ? ' · Текст во время записи' : ' · Live transcription' : ''}</p>)}
         {model.is_downloaded || selected || loaded ? <div className="dictation-model__badges">
           {model.is_downloaded ? <StatusChip appearance="flat">{ru ? 'Скачано' : 'Downloaded'}</StatusChip> : null}
           {selected ? <StatusChip appearance="flat" tone="success"><Check size={12} />{ru ? 'Выбрана' : 'Selected'}</StatusChip> : null}
