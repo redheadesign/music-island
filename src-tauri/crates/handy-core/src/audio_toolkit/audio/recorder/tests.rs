@@ -99,7 +99,7 @@ fn ready_requires_active_audio_and_is_cancelled_by_an_early_stop() {
 fn windows_capture_start_latency() {
     // Same recorder worker, input ring and first-sample acknowledgement as
     // a real capture. No device, shortcut dispatch, model load or audio output.
-    fn measure(poll: Duration, packet_delay: Duration) -> (u128, u128) {
+    fn measure(poll: Option<Duration>, packet_delay: Duration) -> (u128, u128) {
         let (mut input, ring) = RingBuffer::new(2048);
         let transport = Arc::new(CaptureTransportState::default());
         let consumer_transport = Arc::clone(&transport);
@@ -129,7 +129,7 @@ fn windows_capture_start_latency() {
     }
 
     let mut groups = [Vec::new(), Vec::new()];
-    let intervals = [super::CONSUMER_POLL_INTERVAL, super::FIRST_PACKET_POLL];
+    let intervals = [None, super::FIRST_PACKET_POLL];
     for trial in 0..50 {
         // Vary the first callback's phase within a typical 10 ms input period.
         let delay = Duration::from_millis(1 + trial % 10);
@@ -144,8 +144,10 @@ fn windows_capture_start_latency() {
         start.sort_unstable();
         packet.sort_unstable();
         println!(
-            "capture_latency synthetic_48khz trials=50 poll_ms={} start_to_ready_us_p50={} p95={} packet_to_ready_us_p50={} p95={}",
-            intervals[group].as_millis(), start[24], start[47], packet[24], packet[47]
+            "capture_latency synthetic_48khz trials=50 mode={} poll_ms={} start_to_ready_us_p50={} p95={} packet_to_ready_us_p50={} p95={}",
+            if intervals[group].is_some() { "first_packet" } else { "channel" },
+            intervals[group].unwrap_or(super::CONSUMER_POLL_INTERVAL).as_millis(),
+            start[24], start[47], packet[24], packet[47]
         );
     }
 }

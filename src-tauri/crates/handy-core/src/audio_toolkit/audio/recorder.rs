@@ -34,7 +34,7 @@ const AUDIO_RING_SECONDS: usize = 2;
 const CONSUMER_POLL_INTERVAL: Duration = Duration::from_millis(10);
 // Only the first input packet is on the readiness path. Limit fast polling
 // to the initial 200 ms, even if a driver never produces any callbacks.
-const FIRST_PACKET_POLL: Duration = Duration::from_millis(1);
+const FIRST_PACKET_POLL: Option<Duration> = Some(Duration::from_millis(1));
 const FIRST_PACKET_WINDOW: Duration = Duration::from_millis(200);
 const MAX_DRAIN_CHUNK: Duration = Duration::from_millis(50);
 const PAUSE_ACK_TIMEOUT: Duration = Duration::from_secs(2);
@@ -939,7 +939,7 @@ fn run_consumer(
     cmd_rx: mpsc::Receiver<Cmd>,
     transport: Arc<CaptureTransportState>,
     stream_error: Arc<AtomicBool>,
-    first_packet_poll: Duration,
+    first_packet_poll: Option<Duration>,
 ) {
     let mut recording = false;
     let mut stream_error_logged = false;
@@ -947,21 +947,25 @@ fn run_consumer(
     loop {
         // Avoid sleeping with queued audio; check commands before each bounded
         // drain so Stop cannot sit behind a multi-second backlog.
-        let mut command = if sample_consumer.slots() > 0 {
+        let has_audio = sample_consumer.slots() > 0;
+        // On Windows a 1 ms channel timeout can take a full scheduler tick.
+        // Use a short sleep on this worker only while waiting for the first
+        // packet. The real-time callback stays free of syscalls and locks.
+        let arming_wait = first_packet_poll.filter(|_| {
+            !has_audio && processor.awaiting_first_captured_chunk
+                .is_some_and(|at| at.elapsed() < FIRST_PACKET_WINDOW)
+        });
+        let mut command = if has_audio || arming_wait.is_some() {
+            if let Some(wait) = arming_wait {
+                std::thread::sleep(wait);
+            }
             match cmd_rx.try_recv() {
                 Ok(command) => Some(command),
                 Err(mpsc::TryRecvError::Empty) => None,
                 Err(mpsc::TryRecvError::Disconnected) => return,
             }
         } else {
-            let wait = if processor.awaiting_first_captured_chunk
-                .is_some_and(|at| at.elapsed() < FIRST_PACKET_WINDOW)
-            {
-                first_packet_poll
-            } else {
-                CONSUMER_POLL_INTERVAL
-            };
-            match cmd_rx.recv_timeout(wait) {
+            match cmd_rx.recv_timeout(CONSUMER_POLL_INTERVAL) {
                 Ok(command) => Some(command),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
