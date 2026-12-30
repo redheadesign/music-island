@@ -457,7 +457,7 @@ execution and cloud processing are not enabled by import.
 `crates/handy-core` is a Tauri plugin adapter. It owns the upstream coordinator,
 audio pipeline, model downloader, history database, Windows input and clipboard.
 `crates/dictation-runtime` builds `music_island_dictation.dll`, containing
-transcribe-rs, transcribe-cpp and Silero. `crates/dictation-protocol` defines ABI 1.
+transcribe-rs, transcribe-cpp, TinyASR and Silero. `crates/dictation-protocol` defines ABI 1.
 Only C scalars, JSON bytes and PCM slices cross the boundary. The DLL allocates
 response buffers and provides their release function. No Rust object, Tauri handle
 or allocator crosses it. Loaded models own worker threads; unloading joins them.

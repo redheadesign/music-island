@@ -1,7 +1,14 @@
 {
-  "upstream": "Handy v0.9.7 / 05e0aedd2906f0d82722735f930465950c476b90, plus the independently pinned GigaAM-v4 and GigaAM Multilingual-v2 RNN-T checkpoints",
+  "upstream": "Handy v0.9.7 / 05e0aedd2906f0d82722735f930465950c476b90, plus independently pinned TinyASR, GigaAM-v4 and GigaAM Multilingual-v2 models",
   "note": "Pinned upstream metadata; consult original model/base-model cards for complete terms. Not a grant to redistribute weights.",
   "models": [
+    {
+      "id": "TelegramMessenger/TinyASR",
+      "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "name": "TinyASR",
+      "base_model": "TelegramMessenger/TinyASR",
+      "license": "apache-2.0"
+    },
     {
       "id": "gigaam-v4-rnnt",
       "revision": "9fe3ebf50c9e0cce5eed60d546938632238b6a96",

@@ -259,6 +259,29 @@ export const CatalogCardsNarrow: Story = {
   parameters: { workshop: { width: 420 } },
 }
 
+export const TinyAsrNarrow: Story = {
+  name: 'TinyASR · длинный список языков в узком окне',
+  parameters: { workshop: { width: 420 } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const checkDownload = async (name: string) => {
+      const card = await canvas.findByRole('article', { name })
+      const button = within(card).getByRole('button', { name: 'Скачать' })
+      await expect(button).toBeVisible()
+      const padding = parseFloat(getComputedStyle(card).paddingRight)
+      await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right - padding + 1)
+      return card
+    }
+    await canvas.findByRole('article', { name: tinyAsr.name })
+    await canvasElement.ownerDocument.fonts.ready
+    const card = await checkDownload(tinyAsr.name)
+    await userEvent.click(within(card).getByRole('button', { name: 'Языковой пакет TinyASR' }))
+    await userEvent.click(body.getByRole('option', { name: /нидерландский/i }))
+    await checkDownload('TinyASR NL / SV / NO / DA / IS / AF')
+  },
+}
+
 export const ModelSearch: Story = {
   ...Models,
   name: 'однотонный поиск моделей',

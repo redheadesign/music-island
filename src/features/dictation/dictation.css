@@ -124,7 +124,7 @@ dialog.dictation-confirm > div { width: auto; box-shadow: none; }
   .dictation-model__rating-track--unrated { outline-style: dotted; }
   .dictation-model__rating-fill { background: Highlight; }
 }
-.dictation-model__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.dictation-model__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .dictation-model__details { flex: 1; min-width: 0; }
 .dictation-model__details > .dark-select { width: 100%; }
 .dictation-model__badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }

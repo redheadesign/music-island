@@ -109,7 +109,7 @@ and a new build and verification of the bundled inference ABI.
 
 Baseline remains **Handy v0.9.7 / 05e0aedd2906f0d82722735f930465950c476b90**; this pass does not upgrade the upstream engine or model catalog.
 
-- A single localized catalog policy ranks GigaAM RNN-T Q8 first for RU and Parakeet Unified EN Q8 first for EN; selected/installed models remain visible and switching UI language never changes recognition settings.
+- The localized catalog recommends TinyASR for its supported languages and groups its 38 downloadable packs in one card. Installed packs remain individually selectable. Changing the UI language keeps the active model and speech settings intact. The native adapter loads the published Rust library inside the existing dictation DLL. See [TinyASR setup and storage](DICTATION.md#tinyasr).
 - ModelCard shares installed, download, import and failure states. Model terms stay separate from Handy's MIT license.
 - “AI processing” / «Обработка с ИИ» explains the upstream path: local recognition → explicitly configured provider via the dedicated shortcut → result pasted into the active app and saved in history. It is not an automatic forwarding mode for ordinary dictation.
 

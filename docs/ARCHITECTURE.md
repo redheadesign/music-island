@@ -154,7 +154,14 @@ Native media events carry provider/command generation and track identity. Naviga
 
 ## Release 3 UI and launch contracts
 
-The model catalog lives in the dictation feature: locale changes recommendation/filter policy only. `DictationModels` coordinates actions and dialogs; `ModelCard` is the reusable rendering component. Shared `ActionMenu` reuses Select's portal, placement and keyboard implementation. Production imports never point to release scenes or mocks.
+The native dictation catalog owns model identities, file integrity and capabilities. The React dictation feature ranks and groups the models by language. `DictationModels` coordinates actions and dialogs. `ModelCard` renders individual cards. Shared `ActionMenu` reuses Select's portal, placement and keyboard implementation. Production imports never point to release scenes or mocks.
+
+TinyASR packs use the same resumable download transport as other single files.
+The catalog pins compressed sizes and SHA-256 digests. The model loader checks
+the digest again before the DLL decompresses a pack in memory. The TinyASR CPU
+worker receives 16 kHz mono samples and an optional language hint over ABI 1.
+It segments the finished recording with its own Silero detector. Selecting a
+pack does not replace the microphone VAD or change another engine's settings.
 
 Dictation's cloud canvas retains its WebGL context between recordings and pauses
 all artwork clocks while hidden or inactive. The SVG fox and a CSS fallback
