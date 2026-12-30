@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.4 — 2026-12-30
+
+- Added Telegram TinyASR for local dictation in 75 languages. Choose from 38 downloadable packs in **Settings → Dictation → Models**. TinyASR is recommended for the languages it supports. Your current model stays selected.
+- Choose which languages TinyASR should detect in each pack. The selection applies to new recordings and to **Transcribe again** in History. Switching to a specific language preserves your detection preferences.
+
 ## 3.4.3 — 2026-12-22
 
 - Player controls and the floating Settings, Pin and Dictation buttons use plain icons in Classic and Glass. The desktop lens skips the individual floating buttons.
