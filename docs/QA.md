@@ -231,6 +231,18 @@ wait and stream opening are parts of the microphone request. System input
 dispatch before the coordinator, overlay rendering and the audible cue fall
 outside this measurement. Confirm a quick stop prevents any late ready cue.
 
+With the system default input selected, enable **Fast start**. Confirm that
+**Keep microphone open** and **Delay microphone close** turn off. Expect
+`capture_prepare success=true` before using the shortcut. During idle time
+the WASAPI session must be inactive. Record twice with a pause over 30 seconds.
+Expect `prepared=true` on both starts and fresh audio on the second recording.
+For prepared inputs, the microphone request includes the wait for the first
+packet. `input_to_cue_queued_ms` ends at submission to the mixer and excludes
+speaker latency. With sounds disabled or the cue cancelled, expect `none`.
+Check Escape with playback muting, switching the Windows default input,
+unplugging a device, changing to a named microphone and disabling dictation.
+Explicit inputs should use ordinary on-demand capture with `prepared=false`.
+
 ### General checks
 
 Browser verification covers scoped island materials and the graphite settings chrome, RU/EN, keyboard focus, reduced motion, fixed navigation/right-only scrolling, dialogs, import preview, 0/9/99/100/— quotas, and real preview drag at multiple scales. It does not establish native recording, paste, DPI or SMTC correctness.

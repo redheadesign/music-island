@@ -650,7 +650,7 @@ impl AudioRecordingManager {
     /// Applies mute if mute_while_recording is enabled and stream is open.
     /// Snapshots the system's prior mute state first so `remove_mute` can
     /// restore it instead of unconditionally unmuting.
-    pub fn apply_mute(&self) {
+    pub fn apply_mute(&self, generation: u64) {
         let settings = get_settings(&self.app_handle);
         if !settings.mute_while_recording {
             return;
@@ -662,7 +662,7 @@ impl AudioRecordingManager {
         // Already muted this session — don't re-snapshot, or a duplicate/late
         // apply would overwrite prev_muted with our own forced-muted state and
         // strand audio muted on stop.
-        if mute_guard.did_mute {
+        if mute_guard.did_mute || !self.is_recording_readiness_current(generation) {
             return;
         }
         if *is_open {
@@ -717,6 +717,13 @@ impl AudioRecordingManager {
         });
     }
 
+    fn can_use_prepared_input(&self) -> bool {
+        let settings = get_settings(&self.app_handle);
+        settings.fast_microphone_start
+            && std::env::var_os("MUSIC_ISLAND_DICTATION_REQUIRED_INPUT").is_none()
+            && matches!(self.desired_microphone(&settings), DesiredMicrophone::Default)
+    }
+
     /// Called only when idle, with recording state locked. If setup fails,
     /// leave the recorder closed. Only a shortcut may start the fallback.
     fn prepare_stopped_input(&self) {
@@ -726,11 +733,7 @@ impl AudioRecordingManager {
             if *open || !crate::is_enabled() || *self.mode.lock().unwrap() != MicrophoneMode::Fast {
                 return;
             }
-            let settings = get_settings(&self.app_handle);
-            if !settings.fast_microphone_start
-                || std::env::var_os("MUSIC_ISLAND_DICTATION_REQUIRED_INPUT").is_some()
-                || !matches!(self.desired_microphone(&settings), DesiredMicrophone::Default)
-            {
+            if !self.can_use_prepared_input() {
                 return;
             }
             if let Some(rec) = self.recorder.lock().unwrap().as_mut() {
@@ -764,7 +767,7 @@ impl AudioRecordingManager {
             let (needs_reopen, prepared) = self.recorder.lock().unwrap().as_ref()
                 .map(|rec| (rec.needs_reopen(), rec.is_prepared())).unwrap_or((true, false));
 
-            if !needs_reopen {
+            if !needs_reopen && (!prepared || self.can_use_prepared_input()) {
                 // trace, not debug: with the aliveness check in
                 // try_start_recording this now fires on every keypress in
                 // always-on mode.
@@ -961,8 +964,14 @@ impl AudioRecordingManager {
         vad_policy: VadPolicy,
     ) -> Result<RecordingReadiness, String> {
         let mut state = self.state.lock().unwrap();
+        if !crate::is_enabled() {
+            return Err("Dictation disabled".into());
+        }
 
         if let RecordingState::Idle = *state {
+            // Reserve the generation before device I/O, so a cancellation
+            // during a slow Start cannot resurrect a stale readiness cue.
+            let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
             // Cancel any pending lazy close (no-op in always-on mode, where
             // closes are never scheduled).
             self.close_generation.fetch_add(1, Ordering::SeqCst);
@@ -982,6 +991,9 @@ impl AudioRecordingManager {
                 Err(error) if timing.prepared => {
                     warn!("Prepared microphone start failed, retrying on demand: {error}");
                     self.stop_microphone_stream();
+                    if !crate::is_enabled() {
+                        return Err("Dictation disabled".into());
+                    }
                     self.invalidate_device_cache();
                     timing = self.ensure_microphone_stream().map_err(|e| e.to_string())?;
                     start().inspect_err(|_| self.stop_microphone_stream())?
@@ -991,7 +1003,6 @@ impl AudioRecordingManager {
                     return Err(format!("Failed to start recorder: {error}"));
                 }
             };
-            let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
             *self.is_recording.lock().unwrap() = true;
             self.set_state(&mut state, RecordingState::Recording { binding_id: binding_id.to_string() });
             Ok(RecordingReadiness { receiver, generation, timing })
@@ -1054,12 +1065,17 @@ impl AudioRecordingManager {
         Ok(())
     }
 
-    pub fn update_selected_device(&self) -> Result<(), anyhow::Error> {
+    pub fn update_selected_device(&self, selected: Option<String>) -> Result<(), anyhow::Error> {
+        // The persisted preference and the live endpoint must change on the
+        // same side of a shortcut press. Reject a busy change before writing.
         let state = self.state.lock().unwrap();
-        self.invalidate_device_cache();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Cannot change microphone while recording"));
         }
+        let mut settings = get_settings(&self.app_handle);
+        settings.selected_microphone = selected;
+        write_settings(&self.app_handle, settings);
+        self.invalidate_device_cache();
         self.close_generation.fetch_add(1, Ordering::SeqCst);
         self.stop_microphone_stream();
         let mode = *self.mode.lock().unwrap();
@@ -1208,6 +1224,8 @@ impl AudioRecordingManager {
         self.invalidate_recording_readiness();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
+        // Keeping a prepared input must never retain the previous mute.
+        self.remove_mute();
 
         match *state {
             RecordingState::Recording { .. } => {

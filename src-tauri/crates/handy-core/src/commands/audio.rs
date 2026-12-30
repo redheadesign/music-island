@@ -239,24 +239,21 @@ pub async fn get_available_microphones() -> Result<Vec<AudioDevice>, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn set_selected_microphone(app: AppHandle, device_name: String) -> Result<(), String> {
-    let mut settings = get_settings(&app);
-    settings.selected_microphone = if device_name == "default" {
-        None
-    } else {
-        Some(device_name)
-    };
-    write_settings(&app, settings);
-
-    // Update the audio manager to use the new device. update_selected_device
-    // can restart the cpal stream (blocking CoreAudio) — run it on a blocking
-    // thread, not inline on the webview/main run loop.
-    if !crate::is_enabled() { return Ok(()); }
-    let Some(manager) = app.try_state::<Arc<AudioRecordingManager>>() else { return Ok(()); };
-    let rm = manager.inner().clone();
-    tokio::task::spawn_blocking(move || rm.update_selected_device())
-        .await
-        .map_err(|e| format!("audio task join failed: {}", e))?
-        .map_err(|e| format!("Failed to update selected device: {}", e))
+    let selected = (device_name != "default").then_some(device_name);
+    tokio::task::spawn_blocking(move || {
+        let initialized = app.state::<crate::Initialized>();
+        let _guard = initialized.0.lock().map_err(|e| e.to_string())?;
+        if crate::is_enabled() {
+            if let Some(manager) = app.try_state::<Arc<AudioRecordingManager>>() {
+                return manager.update_selected_device(selected)
+                    .map_err(|e| format!("Failed to update selected device: {e}"));
+            }
+        }
+        let mut settings = get_settings(&app);
+        settings.selected_microphone = selected;
+        write_settings(&app, settings);
+        Ok(())
+    }).await.map_err(|e| format!("audio task join failed: {e}"))?
 }
 
 #[tauri::command]

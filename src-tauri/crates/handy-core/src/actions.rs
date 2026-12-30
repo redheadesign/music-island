@@ -648,7 +648,7 @@ impl ShortcutAction for TranscribeAction {
                     let cue_delay = play_feedback_sound_blocking(&app_clone, SoundType::Start,
                         || rm_clone.is_recording_readiness_current(generation));
                     if rm_clone.is_recording_readiness_current(generation) {
-                        rm_clone.apply_mute();
+                        rm_clone.apply_mute(generation);
                     }
 
                     // Report only after the ready cue. Use this operation's
