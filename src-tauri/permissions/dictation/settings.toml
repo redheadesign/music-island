@@ -23,6 +23,7 @@ commands.allow = [
   "change_hold_threshold_ms_setting",
   "change_keyboard_implementation_setting",
   "change_lazy_stream_close_setting",
+  "change_fast_microphone_start_setting",
   "change_mute_while_recording_setting",
   "change_ort_accelerator_setting",
   "change_overlay_position_setting",

@@ -157,28 +157,50 @@ pub async fn open_microphone_privacy_settings() -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn update_microphone_mode(app: AppHandle, always_on: bool) -> Result<(), String> {
-    // Update settings (fast, stays inline)
-    let mut settings = get_settings(&app);
-    settings.always_on_microphone = always_on;
-    write_settings(&app, settings);
+    change_mic_settings(app, move |settings| {
+        settings.always_on_microphone = always_on;
+        if always_on { settings.fast_microphone_start = false; }
+    }).await
+}
 
-    // Update the audio manager mode. update_mode can stop/start the cpal stream
-    // (blocking CoreAudio) and takes the manager std mutexes — run it on a
-    // blocking thread, NOT inline on the webview/main run loop (a slow device
-    // open/close would freeze the UI).
-    if !crate::is_enabled() { return Ok(()); }
-    let Some(manager) = app.try_state::<Arc<AudioRecordingManager>>() else { return Ok(()); };
-    let rm = manager.inner().clone();
-    let new_mode = if always_on {
-        MicrophoneMode::AlwaysOn
-    } else {
-        MicrophoneMode::OnDemand
-    };
+#[tauri::command]
+#[specta::specta]
+pub async fn change_fast_microphone_start_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    change_mic_settings(app, move |settings| {
+        settings.fast_microphone_start = enabled;
+        if enabled {
+            settings.always_on_microphone = false;
+            settings.lazy_stream_close = false;
+        }
+    }).await
+}
 
-    tokio::task::spawn_blocking(move || rm.update_mode(new_mode))
-        .await
-        .map_err(|e| format!("audio task join failed: {}", e))?
-        .map_err(|e| format!("Failed to update microphone mode: {}", e))
+pub(crate) async fn change_mic_settings(
+    app: AppHandle,
+    change: impl Fn(&mut crate::settings::AppSettings) + Send + 'static,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        // Serialize with suspend/resume. Do not start a device for a disabled plugin.
+        let initialized = app.state::<crate::Initialized>();
+        let _guard = initialized.0.lock().map_err(|e| e.to_string())?;
+        let mut settings = get_settings(&app);
+        change(&mut settings);
+        if crate::is_enabled() {
+            if let Some(manager) = app.try_state::<Arc<AudioRecordingManager>>() {
+                manager.update_mode(MicrophoneMode::from_settings(&settings))
+                    .map_err(|e| format!("Failed to update microphone mode: {e}"))?;
+                // Re-read after the potentially slow device transition.
+                settings = get_settings(&app);
+                change(&mut settings);
+                write_settings(&app, settings);
+                manager.preload_when_idle();
+                audio_feedback::preload(&app);
+                return Ok(());
+            }
+        }
+        write_settings(&app, settings);
+        Ok(())
+    }).await.map_err(|e| format!("audio task join failed: {e}"))?
 }
 
 #[tauri::command]
@@ -282,6 +304,7 @@ pub fn set_selected_output_device(app: AppHandle, device_name: String) -> Result
         Some(device_name)
     };
     write_settings(&app, settings);
+    audio_feedback::preload(&app);
     Ok(())
 }
 

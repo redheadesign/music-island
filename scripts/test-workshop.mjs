@@ -23,6 +23,7 @@ const criticalStories = [
   'screens-dictation--general-needs-model', 'screens-dictation--independent-capsule-material', 'screens-dictation--import-preview',
   'screens-dictation--history-actions', 'screens-dictation--dictionary-fields',
   'screens-dictation--post-processing-setup', 'screens-dictation--advanced-load-error-narrow',
+  'screens-dictation--fast-microphone-start', 'screens-dictation--fast-microphone-manual-input',
   'screens-onboarding--first-launch', 'screens-onboarding--layout', 'screens-onboarding--voice',
   'screens-dictation--history-delete-confirmation', 'screens-dictation--custom-model-file',
   'screens-dictationcompute--background-recognition', 'screens-dictationcompute--other-engine',

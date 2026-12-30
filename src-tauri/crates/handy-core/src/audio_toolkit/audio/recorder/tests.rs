@@ -153,6 +153,27 @@ fn windows_capture_start_latency() {
 }
 
 #[test]
+fn restarting_a_stream_needs_fresh_samples_and_resets_the_frame_tail() {
+    let mut processor = CaptureProcessor::new(16_000, None, None, None, Instant::now());
+    let (ready, signal) = mpsc::channel();
+    processor.begin_recording(VadPolicy::Disabled, ready);
+    processor.process_raw_chunk(&[0.75; 153], ChunkDisposition::Capture);
+    signal.try_recv().unwrap();
+    let first = processor.finish_recording();
+    assert_eq!(&first[..153], &[0.75; 153]);
+    assert!(first[153..].iter().all(|&x| x == 0.0));
+    processor.process_raw_chunk(&[0.4; 160], ChunkDisposition::Discard);
+    let (ready, signal) = mpsc::channel();
+    processor.begin_recording(VadPolicy::Disabled, ready);
+    assert!(matches!(signal.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    processor.process_raw_chunk(&[-0.25; 173], ChunkDisposition::Capture);
+    signal.try_recv().unwrap();
+    let second = processor.finish_recording();
+    assert_eq!(&second[..173], &[-0.25; 173]);
+    assert!(second[173..].iter().all(|&x| x == 0.0));
+}
+
+#[test]
 fn idle_chunks_are_discarded_without_reaching_the_recording() {
     let mut processor = CaptureProcessor::new(16_000, None, None, None, Instant::now());
     processor.process_raw_chunk(&[1.0; 480], ChunkDisposition::Discard);

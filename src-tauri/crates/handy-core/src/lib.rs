@@ -106,12 +106,13 @@ async fn initialize(app: AppHandle) -> Result<(), String> {
             if !is_enabled() {
                 commands::initialize_enigo(app.clone())?;
                 commands::initialize_shortcuts(app.clone())?;
-                if settings::get_settings(&app).always_on_microphone {
-                    app.state::<Arc<AudioRecordingManager>>()
-                        .start_microphone_stream()
-                        .map_err(|e| e.to_string())?;
-                }
+                let audio = app.state::<Arc<AudioRecordingManager>>();
+                audio.update_mode(managers::audio::MicrophoneMode::from_settings(
+                    &settings::get_settings(&app)
+                )).map_err(|e| e.to_string())?;
                 ENABLED.store(true, std::sync::atomic::Ordering::Release);
+                audio.preload_when_idle();
+                audio_feedback::preload(&app);
                 shortcut::resume_all_shortcuts(&app);
             }
             return Ok(());
@@ -151,16 +152,8 @@ async fn initialize(app: AppHandle) -> Result<(), String> {
         commands::initialize_shortcuts(app.clone())?;
         *ready = true;
         ENABLED.store(true, std::sync::atomic::Ordering::Release);
-        // Build the detector while dictation is idle. This does not open a device.
-        // If setup fails or the first press arrives early, stream startup still
-        // ensures the same recorder under its mutex and reports any error there.
-        let _ = std::thread::Builder::new().name("dictation-vad".into()).spawn(move || {
-            if is_enabled() {
-                if let Err(error) = audio.preload_vad() {
-                    log::debug!("VAD pre-load failed: {error}");
-                }
-            }
-        });
+        audio.preload_when_idle();
+        audio_feedback::preload(&app);
         Ok(())
     })
     .await
@@ -178,6 +171,7 @@ pub fn shutdown(app: &AppHandle) {
     let initialized = app.state::<Initialized>();
     let _guard = initialized.0.lock().unwrap_or_else(|e| e.into_inner());
     ENABLED.store(false, std::sync::atomic::Ordering::Release);
+    audio_feedback::shutdown();
     storage::stop(app);
     storage::wait_for_io_to_stop(app);
     if let Some(transcription) = app.try_state::<Arc<TranscriptionManager>>() {
@@ -199,6 +193,7 @@ async fn suspend(app: AppHandle) -> Result<(), String> {
         let initialized = app.state::<Initialized>();
         let _guard = initialized.0.lock().unwrap_or_else(|e| e.into_inner());
         ENABLED.store(false, std::sync::atomic::Ordering::Release);
+        audio_feedback::shutdown();
         storage::stop(&app);
     })
     .await
@@ -318,6 +313,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             shortcut::change_append_trailing_space_setting,
             shortcut::change_remove_trailing_period_setting,
             shortcut::change_lazy_stream_close_setting,
+            commands::audio::change_fast_microphone_start_setting,
             shortcut::change_vad_enabled_setting,
             shortcut::change_vad_backend_setting,
             shortcut::change_filler_word_removal_enabled_setting,

@@ -26,6 +26,15 @@ quick succession, **Advanced → Recording → Delay microphone close** keeps th
 input stream open for 30 seconds after each recording. The app discards audio
 between recordings. This option is off by default.
 
+On Windows, **Advanced → Recording → Fast start** prepares the system default
+microphone while capture is stopped. The shortcut starts capture. Stopping or
+cancelling stops the Windows audio client and clears its packet queue. The app
+can reuse the prepared client after a long pause. Selecting a specific input,
+an incompatible format or a failed start uses ordinary on-demand capture.
+Fast start is opt-in and disables both continuous capture and delayed close.
+The output for start and stop sounds is prepared separately. The start sound
+still requires fresh samples from the current recording.
+
 In **Dictation → Advanced → Compute**, select Automatic, CPU or Vulkan for
 GGML/GGUF models such as GigaAM v3 E2E RNN-T Q8. Vulkan appears when a compatible
 GPU is detected and can use a specific graphics card. A change takes effect on

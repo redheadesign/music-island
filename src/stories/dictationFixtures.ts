@@ -21,7 +21,9 @@ export const dictationSettings: AppSettings = {
   "audio_feedback": true,
   "audio_feedback_volume": 0.5,
   "sound_theme": "marimba",
+  "fast_microphone_start": false,
   "always_on_microphone": false,
+  "lazy_stream_close": false,
   "post_process_enabled": false,
   "custom_words": [
     "Music Island",

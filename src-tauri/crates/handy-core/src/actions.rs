@@ -549,6 +549,7 @@ impl ShortcutAction for TranscribeAction {
         // Get the microphone mode to determine audio feedback timing
         let plan_started = Instant::now();
         let settings = get_settings(app);
+        crate::audio_feedback::preload_with_settings(&settings);
         let is_always_on = settings.always_on_microphone;
 
         let selected_model_info = app
@@ -643,9 +644,9 @@ impl ShortcutAction for TranscribeAction {
                     // first real input callback rather than Stream::play() or a
                     // fixed delay. The helper returns immediately when feedback
                     // is disabled; mute still follows the same readiness point.
-                    if rm_clone.is_recording_readiness_current(generation) {
-                        play_feedback_sound_blocking(&app_clone, SoundType::Start);
-                    }
+                    let cue_at = Instant::now();
+                    let cue_delay = play_feedback_sound_blocking(&app_clone, SoundType::Start,
+                        || rm_clone.is_recording_readiness_current(generation));
                     if rm_clone.is_recording_readiness_current(generation) {
                         rm_clone.apply_mute();
                     }
@@ -655,7 +656,7 @@ impl ShortcutAction for TranscribeAction {
                     crate::diagnostics::event(&format!(
                         "operation={operation} capture_start input_to_ready_ms={} queue_ms={} \
                          pre_mic_ms={} mic_request_ms={} device_resolve_ms={} vad_wait_ms={} \
-                         open_ms={} first_samples_ms={} reused={}",
+                         open_ms={} first_samples_ms={} reused={} prepared={} input_to_cue_queued_ms={}",
                         samples_received.duration_since(pressed_at).as_millis(),
                         start_time.duration_since(pressed_at).as_millis(),
                         recording_start_time.duration_since(start_time).as_millis(),
@@ -665,6 +666,9 @@ impl ShortcutAction for TranscribeAction {
                         timing.open.as_millis(),
                         samples_received.duration_since(accepted).as_millis(),
                         timing.reused,
+                        timing.prepared,
+                        cue_delay.map(|delay| (cue_at.duration_since(pressed_at) + delay)
+                            .as_millis().to_string()).unwrap_or_else(|| "none".into()),
                     ));
                 });
             }

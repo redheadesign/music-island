@@ -33,6 +33,22 @@ mod required_input_tests {
     use super::required_input;
 
     #[test]
+    fn existing_preferences_never_enable_fast_start() {
+        use super::{AppSettings, MicrophoneMode};
+        let mut settings = AppSettings::default();
+        assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::OnDemand);
+        settings.lazy_stream_close = true;
+        assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::OnDemand);
+        settings.always_on_microphone = true;
+        assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::AlwaysOn);
+        #[cfg(windows)]
+        {
+            settings.fast_microphone_start = true;
+            assert_eq!(MicrophoneMode::from_settings(&settings), MicrophoneMode::Fast);
+        }
+    }
+
+    #[test]
     fn only_a_unique_exact_input_match_can_open() {
         let inputs = || [("Default".to_owned(), 1), ("Cable".to_owned(), 2)].into_iter();
         assert_eq!(required_input(inputs(), "Cable").unwrap(), 2);
@@ -263,10 +279,23 @@ pub enum RecordingState {
     Stopping,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MicrophoneMode {
     AlwaysOn,
     OnDemand,
+    Fast,
+}
+
+impl MicrophoneMode {
+    pub fn from_settings(settings: &AppSettings) -> Self {
+        if cfg!(windows) && settings.fast_microphone_start {
+            Self::Fast
+        } else if settings.always_on_microphone {
+            Self::AlwaysOn
+        } else {
+            Self::OnDemand
+        }
+    }
 }
 
 /// Tracks our forced "mute while recording" so we can restore the user's audio
@@ -380,6 +409,7 @@ pub(crate) struct StreamStartTiming {
     pub vad_wait: Duration,
     pub open: Duration,
     pub reused: bool,
+    pub prepared: bool,
 }
 
 /// One recording session's first-sample notification. Waiting on this never
@@ -442,11 +472,7 @@ impl AudioRecordingManager {
         stream_router: Arc<StreamRouter>,
     ) -> Result<Self, anyhow::Error> {
         let settings = get_settings(app);
-        let mode = if settings.always_on_microphone {
-            MicrophoneMode::AlwaysOn
-        } else {
-            MicrophoneMode::OnDemand
-        };
+        let mode = MicrophoneMode::from_settings(&settings);
 
         let manager = Self {
             state: Arc::new(Mutex::new(RecordingState::Idle)),
@@ -675,7 +701,56 @@ impl AudioRecordingManager {
         Ok(())
     }
 
-    pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
+    pub fn preload_when_idle(&self) {
+        let manager = self.clone();
+        let _ = std::thread::Builder::new().name("dictation-prepare".into()).spawn(move || {
+            if !crate::is_enabled() { return; }
+            if let Err(error) = manager.preload_vad() {
+                log::debug!("VAD pre-load failed: {error}");
+                return;
+            }
+            if *manager.mode.lock().unwrap() != MicrophoneMode::Fast { return; }
+            let state = manager.state.lock().unwrap();
+            if matches!(*state, RecordingState::Idle) && crate::is_enabled() {
+                manager.prepare_stopped_input();
+            }
+        });
+    }
+
+    /// Called only when idle, with recording state locked. If setup fails,
+    /// leave the recorder closed. Only a shortcut may start the fallback.
+    fn prepare_stopped_input(&self) {
+        #[cfg(windows)]
+        {
+            let mut open = self.is_open.lock().unwrap();
+            if *open || !crate::is_enabled() || *self.mode.lock().unwrap() != MicrophoneMode::Fast {
+                return;
+            }
+            let settings = get_settings(&self.app_handle);
+            if !settings.fast_microphone_start
+                || std::env::var_os("MUSIC_ISLAND_DICTATION_REQUIRED_INPUT").is_some()
+                || !matches!(self.desired_microphone(&settings), DesiredMicrophone::Default)
+            {
+                return;
+            }
+            if let Some(rec) = self.recorder.lock().unwrap().as_mut() {
+                let started = Instant::now();
+                match rec.prepare_default() {
+                    Ok(()) => *open = true,
+                    Err(error) => warn!("Fast start unavailable, using on-demand input: {error}"),
+                }
+                crate::diagnostics::event(&format!(
+                    "capture_prepare success={} elapsed_ms={}", *open, started.elapsed().as_millis()
+                ));
+            }
+        }
+    }
+
+    fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
+        if *self.mode.lock().unwrap() == MicrophoneMode::Fast {
+            self.prepare_stopped_input();
+            return Ok(());
+        }
         self.ensure_microphone_stream().map(|_| ())
     }
 
@@ -686,12 +761,8 @@ impl AudioRecordingManager {
             // that one is still running. If capture has since failed (mic
             // unplugged mid-session, USB dropout), rebuild it before the next
             // recording instead of handing the caller a stalled recorder.
-            let needs_reopen = self
-                .recorder
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_some_and(|rec| rec.needs_reopen());
+            let (needs_reopen, prepared) = self.recorder.lock().unwrap().as_ref()
+                .map(|rec| (rec.needs_reopen(), rec.is_prepared())).unwrap_or((true, false));
 
             if !needs_reopen {
                 // trace, not debug: with the aliveness check in
@@ -700,6 +771,7 @@ impl AudioRecordingManager {
                 trace!("Microphone stream already active");
                 return Ok(StreamStartTiming {
                     reused: true,
+                    prepared,
                     ..Default::default()
                 });
             }
@@ -797,6 +869,7 @@ impl AudioRecordingManager {
             vad_wait: vad_elapsed,
             open: open_elapsed,
             reused: false,
+            prepared: false,
         })
     }
 
@@ -830,24 +903,39 @@ impl AudioRecordingManager {
     /* ---------- mode switching --------------------------------------------- */
 
     pub fn update_mode(&self, new_mode: MicrophoneMode) -> Result<(), anyhow::Error> {
-        let cur_mode = self.mode.lock().unwrap().clone();
-
-        match (cur_mode, &new_mode) {
-            (MicrophoneMode::AlwaysOn, MicrophoneMode::OnDemand) => {
-                if matches!(*self.state.lock().unwrap(), RecordingState::Idle) {
-                    self.close_generation.fetch_add(1, Ordering::SeqCst);
-                    self.stop_microphone_stream();
-                }
-            }
-            (MicrophoneMode::OnDemand, MicrophoneMode::AlwaysOn) => {
-                self.close_generation.fetch_add(1, Ordering::SeqCst);
-                self.start_microphone_stream()?;
-            }
-            _ => {}
+        let state = self.state.lock().unwrap();
+        anyhow::ensure!(matches!(*state, RecordingState::Idle), "Cannot change microphone mode while recording");
+        let previous = *self.mode.lock().unwrap();
+        self.close_generation.fetch_add(1, Ordering::SeqCst);
+        if previous != new_mode || new_mode == MicrophoneMode::OnDemand {
+            self.stop_microphone_stream();
         }
-
+        if new_mode == MicrophoneMode::AlwaysOn {
+            self.ensure_microphone_stream()?;
+        }
         *self.mode.lock().unwrap() = new_mode;
         Ok(())
+    }
+
+    fn finish_input(&self) {
+        let mode = *self.mode.lock().unwrap();
+        match mode {
+            MicrophoneMode::AlwaysOn => (),
+            MicrophoneMode::OnDemand if get_settings(&self.app_handle).lazy_stream_close => {
+                self.schedule_lazy_close();
+            }
+            MicrophoneMode::Fast => {
+                let reusable = self.recorder.lock().unwrap().as_ref()
+                    .is_some_and(|rec| rec.is_prepared() && !rec.needs_reopen());
+                if !reusable {
+                    // A CPAL fallback is live. It must not be retained, even
+                    // if a legacy preferences file also requests delayed close.
+                    self.stop_microphone_stream();
+                    self.preload_when_idle();
+                }
+            }
+            MicrophoneMode::OnDemand => self.stop_microphone_stream(),
+        }
     }
 
     /* ---------- recording --------------------------------------------------- */
@@ -883,34 +971,30 @@ impl AudioRecordingManager {
             // but if the capture worker died (device disconnect), it rebuilds
             // the stream instead of leaving every subsequent start wedged on
             // "Recorder not available".
-            let timing = self.ensure_microphone_stream().map_err(|e| {
-                let msg = format!("{e}");
-                error!("Failed to open microphone stream: {msg}");
-                msg
-            })?;
-
-            if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-                match rec.start(vad_policy) {
-                    Ok(receiver) => {
-                        let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
-                        *self.is_recording.lock().unwrap() = true;
-                        self.set_state(
-                            &mut state,
-                            RecordingState::Recording {
-                                binding_id: binding_id.to_string(),
-                            },
-                        );
-                        debug!("Recording requested for binding {binding_id}");
-                        return Ok(RecordingReadiness {
-                            receiver,
-                            generation,
-                            timing,
-                        });
-                    }
-                    Err(error) => return Err(format!("Failed to start recorder: {error}")),
+            let mut timing = self.ensure_microphone_stream().map_err(|e| e.to_string())?;
+            let start = || {
+                let guard = self.recorder.lock().unwrap();
+                guard.as_ref().ok_or_else(|| "Recorder not available".to_owned())?
+                    .start(vad_policy).map_err(|e| e.to_string())
+            };
+            let receiver = match start() {
+                Ok(receiver) => receiver,
+                Err(error) if timing.prepared => {
+                    warn!("Prepared microphone start failed, retrying on demand: {error}");
+                    self.stop_microphone_stream();
+                    self.invalidate_device_cache();
+                    timing = self.ensure_microphone_stream().map_err(|e| e.to_string())?;
+                    start().inspect_err(|_| self.stop_microphone_stream())?
                 }
-            }
-            Err("Recorder not available".to_string())
+                Err(error) => {
+                    self.stop_microphone_stream();
+                    return Err(format!("Failed to start recorder: {error}"));
+                }
+            };
+            let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
+            *self.is_recording.lock().unwrap() = true;
+            self.set_state(&mut state, RecordingState::Recording { binding_id: binding_id.to_string() });
+            Ok(RecordingReadiness { receiver, generation, timing })
         } else {
             Err("Already recording".to_string())
         }
@@ -971,12 +1055,15 @@ impl AudioRecordingManager {
     }
 
     pub fn update_selected_device(&self) -> Result<(), anyhow::Error> {
-        // Device settings changed; re-enumerate the device and restart capture.
+        let state = self.state.lock().unwrap();
         self.invalidate_device_cache();
-        let was_open = *self.is_open.lock().unwrap();
-        if was_open {
-            self.close_generation.fetch_add(1, Ordering::SeqCst);
-            self.stop_microphone_stream();
+        if !matches!(*state, RecordingState::Idle) {
+            return Err(anyhow::anyhow!("Cannot change microphone while recording"));
+        }
+        self.close_generation.fetch_add(1, Ordering::SeqCst);
+        self.stop_microphone_stream();
+        let mode = *self.mode.lock().unwrap();
+        if crate::is_enabled() && mode != MicrophoneMode::OnDemand {
             self.start_microphone_stream()?;
         }
         Ok(())
@@ -1082,15 +1169,10 @@ impl AudioRecordingManager {
                 };
 
                 *self.is_recording.lock().unwrap() = false;
-                self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
-
-                // In on-demand mode, close the mic (lazily if the setting is enabled)
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        self.stop_microphone_stream();
-                    }
+                {
+                    let mut state = self.state.lock().unwrap();
+                    self.finish_input();
+                    self.set_state(&mut state, RecordingState::Idle);
                 }
 
                 if self.was_cancelled_since(cancel_generation) {
@@ -1129,23 +1211,12 @@ impl AudioRecordingManager {
 
         match *state {
             RecordingState::Recording { .. } => {
-                self.set_state(&mut state, RecordingState::Idle);
-                drop(state);
-
                 if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = rec.stop(); // Discard the result
+                    let _ = rec.stop();
                 }
-
                 *self.is_recording.lock().unwrap() = false;
-
-                // In on-demand mode, close the mic (lazily if the setting is enabled)
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        self.stop_microphone_stream();
-                    }
-                }
+                self.finish_input();
+                self.set_state(&mut state, RecordingState::Idle);
             }
             RecordingState::Stopping => {
                 debug!("Cancellation requested while recording is stopping");

@@ -13,6 +13,11 @@ use cpal::{
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 
+#[cfg(windows)]
+mod prepared;
+#[cfg(windows)]
+mod fast;
+
 use crate::audio_toolkit::{
     audio::{AudioVisualiser, FrameResampler},
     constants,
@@ -90,6 +95,8 @@ pub type AudioFrameCallback = Arc<dyn Fn(&[f32]) + Send + Sync + 'static>;
 pub type LevelCallback = Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>;
 
 pub struct AudioRecorder {
+    #[cfg(windows)]
+    fast: Option<fast::FastWorker>,
     device: Option<Device>,
     cmd_tx: Option<mpsc::Sender<Cmd>>,
     worker_handle: Option<std::thread::JoinHandle<()>>,
@@ -112,6 +119,8 @@ pub struct AudioRecorder {
 impl AudioRecorder {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         Ok(AudioRecorder {
+            #[cfg(windows)]
+            fast: None,
             device: None,
             cmd_tx: None,
             worker_handle: None,
@@ -171,6 +180,26 @@ impl AudioRecorder {
 
     pub fn set_selected_channel(&mut self, channel: Option<u16>) {
         self.selected_channel = channel.map(usize::from);
+    }
+
+    pub(crate) fn is_prepared(&self) -> bool {
+        #[cfg(windows)]
+        if self.fast.is_some() {
+            return true;
+        }
+        false
+    }
+
+    /// Only initializes a stopped endpoint. Never fall back to a live stream
+    /// here: this function is also used while dictation is idle.
+    #[cfg(windows)]
+    pub(crate) fn prepare_default(&mut self) -> Result<(), String> {
+        if self.worker_handle.is_some() || self.fast.is_some() {
+            return Err("Recorder already open".into());
+        }
+        self.stream_error.store(false, Ordering::Release);
+        self.fast = Some(fast::FastWorker::prepare(self)?);
+        Ok(())
     }
 
     pub fn open(&mut self, device: Option<Device>) -> Result<(), Box<dyn std::error::Error>> {
@@ -386,6 +415,10 @@ impl AudioRecorder {
         &self,
         vad_policy: VadPolicy,
     ) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
+        #[cfg(windows)]
+        if let Some(worker) = &self.fast {
+            return worker.start(vad_policy).map_err(Into::into);
+        }
         let tx = self
             .cmd_tx
             .as_ref()
@@ -400,6 +433,10 @@ impl AudioRecorder {
     }
 
     pub(crate) fn stop_with_signal_status(&self) -> Result<(Vec<f32>, bool), Box<dyn std::error::Error>> {
+        #[cfg(windows)]
+        if let Some(worker) = &self.fast {
+            return worker.stop().map_err(Into::into);
+        }
         let tx = self
             .cmd_tx
             .as_ref()
@@ -414,6 +451,10 @@ impl AudioRecorder {
     /// cpal may report a device disconnect asynchronously without closing its
     /// callback channel, so also honor the error callback's explicit flag.
     pub fn needs_reopen(&self) -> bool {
+        #[cfg(windows)]
+        if let Some(worker) = &self.fast {
+            return worker.failed();
+        }
         self.stream_error.load(Ordering::Relaxed)
             || self
                 .worker_handle
@@ -422,6 +463,8 @@ impl AudioRecorder {
     }
 
     pub fn close(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        #[cfg(windows)]
+        drop(self.fast.take());
         if let Some(tx) = self.cmd_tx.take() {
             let _ = tx.send(Cmd::Shutdown);
         }

@@ -39,8 +39,16 @@ export function DictationAdvanced({ controller: c, locale }: { controller: Dicta
     ? 'Vulkan'
     : loadedBackend === 'onnx' ? 'CPU' : loadedBackend
   const supportsVulkan = compute?.transcribe.includes('vulkan')
+  const manualInput = Boolean(s.selected_microphone && s.selected_microphone !== 'default')
+  const changingInput = c.busy === 'fast_microphone_start' || c.busy === 'always_on_microphone' || c.busy === 'lazy_stream_close'
+  const inputBusy = changingInput || data.status?.phase === 'preparing' || data.status?.phase === 'recording' || data.status?.phase === 'streaming'
+  const fastStartHint = manualInput
+    ? t('С выбранным микрофоном запуск обычный. Для быстрого старта выберите «Основное → Микрофон → Системный».',
+        'This microphone starts normally. For fast start, choose General → Microphone → System default.')
+    : t('Готовит системный микрофон заранее и останавливает захват звука между записями. Заменяет оба режима открытого микрофона.',
+        'Prepares the default microphone in advance and stops capture between recordings. Replaces both keep-open modes.')
   const run = (id: string, action: () => Promise<unknown>, after: Parameters<typeof c.run>[2] = 'settings') => { void c.run(id, action, after).catch(() => {}) }
-  const toggle = (label: string, field: keyof AppSettings, action: (value: boolean) => Promise<unknown>, hint?: string) => <DictationToggle label={label} hint={hint} checked={Boolean(s[field])} onChange={(value) => run(String(field), () => action(value))} />
+  const toggle = (label: string, field: keyof AppSettings, action: (value: boolean) => Promise<unknown>, hint?: string, disabled = false) => <DictationToggle label={label} hint={hint} checked={Boolean(s[field])} disabled={disabled} onChange={(value) => run(String(field), () => action(value))} />
   const select = (label: string, value: string, options: [string, string][], action: (value: string) => Promise<unknown>) => <DictationField label={label}><Select ariaLabel={label} value={value} onChange={(next) => run(label, () => action(next))} options={options.map(([value, label]) => ({ value, label }))} /></DictationField>
   const number = (label: string, value: number, min: number, max: number, action: (value: number) => Promise<unknown>) => <DictationField label={label}><div className="dictation-number"><CommitInput aria-label={label} type="number" min={min} max={max} step={1} value={String(value)} onSave={next => run(label, () => action(Number(next)))} /><span>{t('мс', 'ms')}</span></div></DictationField>
   return <>
@@ -52,9 +60,23 @@ export function DictationAdvanced({ controller: c, locale }: { controller: Dicta
       <DictationField label={t('Громкость', 'Volume')}><DictationVolume locale={locale} value={Math.round((s.audio_feedback_volume ?? 1) * 100)} onSave={value => c.run('sound-volume', () => api.changeAudioFeedbackVolumeSetting(value / 100))} onTest={() => c.run('sound-test', () => api.playTestSound('start'), 'none')} busy={Boolean(c.busy)} /></DictationField>
       {s.sound_theme === 'custom' ? <p>{t('Добавьте custom_start.wav и custom_stop.wav в папку диктовки.', 'Put custom_start.wav and custom_stop.wav in the dictation folder.')}</p> : null}
     </section>
-      <section className="dictation-card"><h3>{t('Запись', 'Recording')}</h3>{toggle(t('Определять речь', 'Detect speech'), 'vad_enabled', api.changeVadEnabledSetting)}{toggle(t('Приглушать звук при записи', 'Mute playback while recording'), 'mute_while_recording', api.changeMuteWhileRecordingSetting)}{toggle(t('Держать микрофон открытым', 'Keep microphone open'), 'always_on_microphone', api.updateMicrophoneMode, t('Иначе микрофон работает только при записи.', 'Otherwise the mic opens only while recording.'))}{select(t('Выгружать модель через', 'Unload model after'), s.model_unload_timeout ?? 'min5', [['immediately', t('Сразу', 'Immediately')], ['min2', t('2 минуты', '2 minutes')], ['min5', t('5 минут', '5 minutes')], ['min10', t('10 минут', '10 minutes')], ['min15', t('15 минут', '15 minutes')], ['hour1', t('1 час', '1 hour')], ['never', t('Не выгружать', 'Never')]], (value) => api.setModelUnloadTimeout(value as NonNullable<AppSettings['model_unload_timeout']>))}      {(s.shortcut_activation ?? 'hold_or_toggle') === 'hold_or_toggle' ? number(t('Порог удержания', 'Hold threshold'), s.hold_threshold_ms ?? 200, 100, 2000, api.changeHoldThresholdMsSetting) : null}
+    <section className="dictation-card"><h3>{t('Запись', 'Recording')}</h3>
+      {toggle(t('Быстрый старт', 'Fast start'), 'fast_microphone_start', api.changeFastMicrophoneStartSetting,
+        fastStartHint, inputBusy || (manualInput && !s.fast_microphone_start))}
+      {toggle(t('Держать микрофон открытым', 'Keep microphone open'), 'always_on_microphone', api.updateMicrophoneMode,
+        t('Микрофон активен, пока включена диктовка. Звук в паузах не сохраняется.',
+          'The microphone stays active while dictation is on. Audio between recordings is discarded.'), inputBusy)}
+      {toggle(t('Закрывать микрофон с задержкой', 'Delay microphone close'), 'lazy_stream_close', api.changeLazyStreamCloseSetting,
+        s.always_on_microphone
+          ? t('Задержка действует только при выключенном постоянном захвате.', 'The delay only applies when Keep microphone open is off.')
+          : t('После записи микрофон остаётся активным ещё 30 секунд. Звук в паузах не сохраняется.',
+              'The microphone stays active for 30 seconds after recording. Audio between recordings is discarded.'), inputBusy)}
+      {toggle(t('Определять речь', 'Detect speech'), 'vad_enabled', api.changeVadEnabledSetting)}
+      {toggle(t('Приглушать звук при записи', 'Mute playback while recording'), 'mute_while_recording', api.changeMuteWhileRecordingSetting)}
+      {select(t('Выгружать модель через', 'Unload model after'), s.model_unload_timeout ?? 'min5', [['immediately', t('Сразу', 'Immediately')], ['min2', t('2 минуты', '2 minutes')], ['min5', t('5 минут', '5 minutes')], ['min10', t('10 минут', '10 minutes')], ['min15', t('15 минут', '15 minutes')], ['hour1', t('1 час', '1 hour')], ['never', t('Не выгружать', 'Never')]], (value) => api.setModelUnloadTimeout(value as NonNullable<AppSettings['model_unload_timeout']>))}
+      {(s.shortcut_activation ?? 'hold_or_toggle') === 'hold_or_toggle' ? number(t('Порог удержания', 'Hold threshold'), s.hold_threshold_ms ?? 200, 100, 2000, api.changeHoldThresholdMsSetting) : null}
       {number(t('Буфер после отпускания', 'Recording tail'), s.extra_recording_buffer_ms ?? 0, 0, 2000, api.changeExtraRecordingBufferSetting)}
-      {toggle(t('Закрывать микрофон с задержкой', 'Delay microphone close'), 'lazy_stream_close', api.changeLazyStreamCloseSetting, t('После записи микрофон остаётся открытым 30 секунд для быстрого старта следующей. Звук в паузах не сохраняется.', 'Keep the microphone open for 30 seconds after recording so the next recording starts faster. Audio between recordings is discarded.'))}</section>
+    </section>
       <section className="dictation-card"><h3>{t('Вставка текста', 'Text insertion')}</h3>{select(t('Способ вставки', 'Paste method'), s.paste_method ?? 'ctrl_v', [['ctrl_v', 'Ctrl+V'], ['shift_insert', 'Shift+Insert'], ['ctrl_shift_v', 'Ctrl+Shift+V'], ['direct', t('Набор текста', 'Type text')], ['none', t('Только история', 'History only')], ['external_script', t('Внешняя программа', 'External program')]], api.changePasteMethodSetting)}{s.paste_method === 'external_script' ? <DictationField label={t('Путь к программе', 'Program path')} hint={t('Программа получает текст как аргумент.', 'The program receives text as an argument.')}><CommitInput value={s.external_script_path ?? ''} onSave={(path) => run('external-script', () => api.changeExternalScriptPathSetting(path || null))} /></DictationField> : null}{select(t('Буфер обмена', 'Clipboard'), s.clipboard_handling ?? 'dont_modify', [['dont_modify', t('Восстанавливать', 'Restore')], ['copy_to_clipboard', t('Оставлять результат', 'Keep result')]], api.changeClipboardHandlingSetting)}{toggle(t('Убирать точку в конце', 'Remove trailing period'), 'remove_trailing_period', api.changeRemoveTrailingPeriodSetting, t('Остальная пунктуация сохраняется.', 'Other punctuation stays unchanged.'))}{toggle(t('Пробел после текста', 'Trailing space'), 'append_trailing_space', api.changeAppendTrailingSpaceSetting)}{toggle(t('Отправлять после вставки', 'Submit after pasting'), 'auto_submit', api.changeAutoSubmitSetting, t('Нажимает Enter.', 'Presses Enter.'))}</section>
     <section className="dictation-card"><h3>{t('Вычисления', 'Compute')}</h3>
       {compute ? (

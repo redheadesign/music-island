@@ -23,6 +23,18 @@ const preview = {
     settings = { ...settings, gigaam_background_recognition: enabled }
     return null
   },
+  changeFastMicrophoneStartSetting: async (enabled: boolean) => {
+    settings = { ...settings, fast_microphone_start: enabled, ...(enabled && { always_on_microphone: false, lazy_stream_close: false }) }
+    return null
+  },
+  updateMicrophoneMode: async (alwaysOn: boolean) => {
+    settings = { ...settings, always_on_microphone: alwaysOn, ...(alwaysOn && { fast_microphone_start: false }) }
+    return null
+  },
+  changeLazyStreamCloseSetting: async (enabled: boolean) => {
+    settings = { ...settings, lazy_stream_close: enabled, ...(enabled && { fast_microphone_start: false }) }
+    return null
+  },
   changeSelectedLanguageSetting: async (language: string) => {
     settings = { ...settings, selected_language: language }
     return null

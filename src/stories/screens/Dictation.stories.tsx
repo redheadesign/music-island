@@ -50,7 +50,7 @@ async function prepareTinyAsr() {
   resetDictationPreview(tinyAsrPacks.map(pack => ({ ...pack, is_downloaded: pack.id === tinyAsr.id })), tinyAsr.id)
   await dictationApi.setActiveModel(tinyAsr.id)
 }
-function LanguageSettings(args: ComponentProps<typeof DictationSettings>) {
+function InteractiveSettings(args: ComponentProps<typeof DictationSettings>) {
   const controller = useDictationController(true, true)
   return <DictationWorkshop args={{ ...args, controller }} />
 }
@@ -78,7 +78,7 @@ export const TinyAsrCardLanguages: Story = {
   name: 'TinyASR · выбор языков в карточке установленной модели',
   parameters: { workshop: { width: 666 } },
   beforeEach: prepareTinyAsr,
-  render: LanguageSettings,
+  render: InteractiveSettings,
   play: async ({ canvasElement }) => {
     const card = await within(canvasElement).findByRole('article', { name: tinyAsr.name })
     await expect(card).toHaveTextContent('В памяти')
@@ -95,7 +95,7 @@ export const TinyAsrCardNarrow: Story = {
     await dictationApi.changeTinyasrExcludedLanguages(tinyAsr.id, ['uk'])
     await dictationApi.changeSelectedLanguageSetting('ru')
   },
-  render: LanguageSettings,
+  render: InteractiveSettings,
   play: async ({ canvasElement }) => {
     const card = await within(canvasElement).findByRole('article', { name: tinyAsr.name })
     const enable = within(card).getByRole('button', { name: 'Включить автоопределение' })
@@ -118,7 +118,7 @@ export const TinyAsrAutoLanguages: Story = {
   args: { page: 'general' },
   parameters: { workshop: { width: 420 } },
   beforeEach: prepareTinyAsr,
-  render: LanguageSettings,
+  render: InteractiveSettings,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await keepEnglishAndRussian(canvasElement)
@@ -667,6 +667,53 @@ export const PostProcessingProvider: Story = {
   },
 }
 export const Advanced: Story = { name: 'Дополнительные параметры', args: { page: 'advanced' } }
+export const FastMicrophoneStart: Story = {
+  name: 'Запись · быстрый старт и режимы открытого микрофона',
+  args: { page: 'advanced' },
+  render: InteractiveSettings,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const fast = await canvas.findByRole('switch', { name: 'Быстрый старт' })
+    const always = canvas.getByRole('switch', { name: 'Держать микрофон открытым' })
+    const delayed = canvas.getByRole('switch', { name: 'Закрывать микрофон с задержкой' })
+    await expect(fast).not.toBeChecked()
+    await expect(fast).toHaveAccessibleDescription(/системный микрофон/)
+    await userEvent.click(fast)
+    await waitFor(() => expect(fast).toBeChecked())
+    for (const other of [always, delayed]) {
+      await waitFor(() => expect(other).toBeEnabled())
+      await userEvent.click(other)
+      await waitFor(() => expect(other).toBeChecked())
+      await expect(fast).not.toBeChecked()
+      await waitFor(() => expect(fast).toBeEnabled())
+      await userEvent.click(fast)
+      await waitFor(() => expect(fast).toBeChecked())
+      await expect(other).not.toBeChecked()
+    }
+    await waitFor(() => expect(fast).toBeEnabled())
+    await userEvent.click(fast)
+    await waitFor(() => expect(fast).not.toBeChecked())
+    await expect(always).not.toBeChecked()
+    await expect(delayed).not.toBeChecked()
+    await waitFor(() => expect(fast).toBeEnabled())
+    await userEvent.click(fast)
+    await waitFor(() => expect(fast).toBeChecked())
+    fast.scrollIntoView({ block: 'center' })
+  },
+}
+export const FastMicrophoneManualInput: Story = {
+  name: 'Запись · запуск с выбранным вручную микрофоном',
+  args: { page: 'advanced', controller: { ...controller, data: { ...controller.data!,
+    settings: { ...dictationSettings, selected_microphone: 'Microphone (USB Audio)' },
+  } } },
+  parameters: { workshop: { width: 420 } },
+  play: async ({ canvasElement }) => {
+    const fast = within(canvasElement).getByRole('switch', { name: 'Быстрый старт' })
+    await expect(fast).toBeDisabled()
+    await expect(fast).toHaveAccessibleDescription(/Основное → Микрофон → Системный/)
+    fast.scrollIntoView({ block: 'center' })
+  },
+}
 const changeComputeBackend = fn(dictationApi.changeTranscribeAcceleratorSetting)
 const vulkanController: DictationController = {
   ...controller,

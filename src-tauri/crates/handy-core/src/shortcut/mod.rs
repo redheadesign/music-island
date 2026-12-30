@@ -632,6 +632,7 @@ pub fn change_audio_feedback_setting(app: AppHandle, enabled: bool) -> Result<()
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback = enabled;
     settings::write_settings(&app, settings);
+    if enabled { crate::audio_feedback::preload(&app); } else { crate::audio_feedback::shutdown(); }
     Ok(())
 }
 
@@ -1205,11 +1206,11 @@ pub fn change_remove_trailing_period_setting(app: AppHandle, enabled: bool) -> R
 
 #[tauri::command]
 #[specta::specta]
-pub fn change_lazy_stream_close_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let mut settings = settings::get_settings(&app);
-    settings.lazy_stream_close = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+pub async fn change_lazy_stream_close_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::commands::audio::change_mic_settings(app, move |settings| {
+        settings.lazy_stream_close = enabled;
+        if enabled { settings.fast_microphone_start = false; }
+    }).await
 }
 
 #[tauri::command]

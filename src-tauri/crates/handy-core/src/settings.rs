@@ -433,6 +433,9 @@ pub struct AppSettings {
     pub onboarding_completed: bool,
     #[serde(default = "default_always_on_microphone")]
     pub always_on_microphone: bool,
+    /// Prepare a stopped Windows input. Never infer consent from other modes.
+    #[serde(default)]
+    pub fast_microphone_start: bool,
     #[serde(default)]
     pub selected_microphone: Option<String>,
     /// Which input channel to use on the selected microphone device.
@@ -959,6 +962,7 @@ pub fn get_default_settings() -> AppSettings {
         selected_model: "".to_string(),
         onboarding_completed: false,
         always_on_microphone: false,
+        fast_microphone_start: false,
         selected_microphone: None,
         selected_channel: None,
         clamshell_microphone: None,

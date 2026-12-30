@@ -4,8 +4,8 @@ import { Input, Textarea, SettingRow, Switch } from '../../shared/ui/SettingsCon
 export function DictationField({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <SettingRow label={label} hint={hint}>{children}</SettingRow>
 }
-export function DictationToggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <Switch label={label} hint={hint} checked={checked} onChange={onChange} />
+export function DictationToggle(props: Parameters<typeof Switch>[0]) {
+  return <Switch {...props} />
 }
 export function CommitInput({ value, onSave, multiline, type = 'text', ...props }: { value: string; onSave: (value: string) => void; multiline?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
   const [draft, setDraft] = useState(value)
