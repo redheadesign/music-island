@@ -48,6 +48,7 @@ function capitalize(text: string, locale: 'ru' | 'en') {
 
 export function modelRecommendation(model: ModelInfo, locale: 'ru' | 'en', language: string = locale) {
   if (model.engine_type !== 'TinyAsr' || !model.supported_languages.length) return null
+  if (model.is_downloaded && !supportsLanguage(model, language)) return null
   const code = supportsLanguage(model, language) ? language : model.supported_languages[0]
   if (locale === 'en') return `Recommended for ${languageName(code, locale)}`
   if (code === 'ru') return 'Рекомендовано для русского'
@@ -80,8 +81,9 @@ export function groupModels(models: ModelInfo[], selected: string | undefined, q
   // the same card's selector, and every installed pack independently manageable.
   const tinyAsr = matching.find(model => model.engine_type === 'TinyAsr')
   const packs = available.filter(model => model.engine_type === 'TinyAsr')
+  const offerMorePacks = !tinyAsr && packs.length ? installed.find(model => model.engine_type === 'TinyAsr') : undefined
   const catalog = matching.filter(model => model.engine_type !== 'TinyAsr' || model === tinyAsr)
-  return { installed, catalog, variants, tinyAsr, packs, catalogLanguage }
+  return { installed, catalog, variants, tinyAsr, packs, offerMorePacks, catalogLanguage }
 }
 
 export function modelNotice(model: ModelInfo) {

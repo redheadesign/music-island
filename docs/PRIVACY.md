@@ -9,8 +9,10 @@ and starts recording. The optional always-open microphone setting changes that
 behavior explicitly. Better Voice input is never selected implicitly. Models
 unload after five minutes by default; the unload policy can be changed.
 
-Model downloads contact the addresses in the pinned Handy catalog, including
-`blob.handy.computer` and Hugging Face. Model downloads do not upload recordings.
+Model downloads contact the addresses in the bundled catalogs, including
+`blob.handy.computer` and Hugging Face. Choosing a TinyASR pack downloads that
+file from TelegramMessenger/TinyASR on Hugging Face. Speech recognition and
+language selection within the pack run locally. Downloads do not upload recordings.
 Each model's card and weights have their own terms. The app uses its own HF cache.
 
 Optional text processing sends recognized text and the selected prompt to the

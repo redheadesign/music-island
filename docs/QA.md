@@ -189,6 +189,25 @@ The same portable installed the two published GigaAM packs through Settings, ver
 
 ## Dictation and graphite settings acceptance
 
+### TinyASR
+
+- On a fresh profile check the EN / RU / UK download, then filter for German
+  and choose the FR / DE pack. Verify the badge, terms, languages and size
+  follow the selected pack. Filtering for Welsh should hide TinyASR.
+- Cancel and resume a download. Confirm an existing selection stays active
+  until **Use model**. Check separate installed cards, switching, offline
+  restart, removal of just one pack and recovery after a corrupted file.
+- Dictate a short phrase and a long recording with pauses. Check automatic
+  recognition within the pack, explicit language selection, Chinese scripts,
+  re-transcription from History, and insertion into an editor.
+- Run **Build Music Island for Windows** with `tinyasr_public_smoke` to check
+  all 38 public downloads, their hashes, loaded languages and removal. The
+  speech probe checks reference-word overlap on public FLEURS samples with
+  automatic and fixed language settings. It does not measure microphone
+  capture, global shortcut handling or insertion.
+
+### General checks
+
 Browser verification covers scoped island materials and the graphite settings chrome, RU/EN, keyboard focus, reduced motion, fixed navigation/right-only scrolling, dialogs, import preview, 0/9/99/100/— quotas, and real preview drag at multiple scales. It does not establish native recording, paste, DPI or SMTC correctness.
 
 Native checks: run the isolated `--dictation-runtime-check` from an EXE-only folder without Handy or adjacent DLLs. Compare identical WAV/model/backend runs with Handy on the same hardware, recording cold load, recognition time and peak/private memory. Test RU/EN short/long recordings, hold/toggle/combined mode, Escape, input device removal/change, playback mute restoration, Better Voice concurrently, and focus-preserving paste into several editors (including closed target and clipboard recovery). Disabled dictation must retain neither an open microphone nor an ASR model. Hidden overlays must not animate.

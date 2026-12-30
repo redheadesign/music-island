@@ -90,9 +90,35 @@ export const TinyAsrDownload: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Скачать модель?' })
     await expect(dialog).toHaveTextContent('Французский, немецкий')
     await expect(dialog).toHaveTextContent('32 МБ')
-    await expect(within(dialog).getByRole('button', { name: 'Условия модели · Apache-2.0' })).toBeVisible()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Условия модели · Apache-2.0' })).toBeVisible())
     await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
     await expect(downloadTinyAsr).toHaveBeenCalledWith(tinyAsrFrench.id)
+  },
+}
+export const TinyAsrAnotherPack: Story = {
+  name: 'TinyASR · добавить язык к установленной модели',
+  args: {
+    controller: {
+      ...controller,
+      data: {
+        ...controller.data!,
+        models: tinyAsrPacks.map(pack => ({ ...pack, is_downloaded: pack.id === tinyAsr.id })),
+        settings: { ...dictationSettings, selected_model: tinyAsr.id },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const installed = await canvas.findByRole('article', { name: tinyAsr.name })
+    await userEvent.click(within(installed).getByRole('button', { name: 'Другие языки TinyASR' }))
+    await expect(body.getAllByRole('option')).toHaveLength(tinyAsrPacks.length - 1)
+    await userEvent.click(body.getByRole('option', { name: 'Французский, немецкий' }))
+    const dialog = await body.findByRole('dialog', { name: 'Скачать модель?' })
+    await expect(dialog).toHaveTextContent(tinyAsrFrench.name)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать' }))
+    await waitFor(() => expect(canvas.getByRole('article', { name: tinyAsrFrench.name })).toBeVisible())
+    await expect(installed).toHaveTextContent('Выбрана')
   },
 }
 const selectTinyAsr = fn(dictationApi.setActiveModel)

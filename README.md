@@ -18,7 +18,9 @@ Download `music-island.exe`, save it in a folder you want to keep and open it �
 
 Press your shortcut, speak and finish the recording. Recognition runs on your computer; the result is inserted into the active app and can be kept with its audio in History. Download speech recognition for your language in Settings → Dictation, reuse files from Handy and manage your dictionary and optionally use **AI processing** through a provider you configure. Regular dictation stays local; provider processing is off by default and uses a separate shortcut.
 
-For Russian, start with **GigaAM-v4**. Download 255 MB to transcribe after recording or enable streaming on its model card for a total of 1.22 GB. GigaAM-v4 also recognizes English. **GigaAM Multilingual-v2** supports 21 languages and takes 3.93 GB. [Dictation models](docs/DICTATION.md#gigaam-v4-and-gigaam-multilingual-v2).
+Start with **[TinyASR](docs/DICTATION.md#tinyasr)** for any of its 75 languages. Choose a language pack in **Settings → Dictation → Models**. English, Russian and Ukrainian share one 33 MB download. Recognition runs on the CPU after you stop recording.
+
+For live text in Russian or English, enable the 1.22 GB streaming package on the **GigaAM-v4** card. Its 255 MB compact package transcribes after recording. **GigaAM Multilingual-v2** supports 21 languages and takes 3.93 GB. [GigaAM models](docs/DICTATION.md#gigaam-v4-and-gigaam-multilingual-v2).
 
 Choose **Classic**, **Waves** or **Fox** in Settings → Dictation → General to change the recording overlay. Under **Capsule material**, choose **Match island**, **Classic** or **Glass**. Glass has separate controls for the recording capsule. Waves and Fox offer color palettes. Waves also supports colored wave edges. Fox adds a pixel character with animated expressions and recognition games. [Recorder appearance](docs/DICTATION.md#recorder-appearance).
 

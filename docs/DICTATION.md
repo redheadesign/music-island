@@ -26,6 +26,38 @@ GPU is detected and can use a specific graphics card. A change takes effect on
 the next recording. If Vulkan cannot initialize the model, dictation retries on
 CPU and shows the backend that loaded. ONNX models use CPU.
 
+### TinyASR
+
+Music Island recommends **[Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)**
+for each of its 75 supported languages. The 38 INT4 packs are independent downloads
+of 30–40 MB each. Installing the app leaves the model choice and any previous
+downloads intact.
+
+1. In **Settings → Dictation → Models**, select your language in the filter or
+   choose a language pack on the TinyASR card. English, Russian and Ukrainian
+   share one pack (33,400,935 bytes). You only need to download it once.
+2. Select **Download** and confirm the size and model terms. You can cancel
+   a transfer and resume it later. Each downloaded pack gets its own card.
+   If your filter hides the other packs, choose **Download another language
+   pack** on the installed TinyASR card.
+3. Choose **Use model**. In **General → Speech language**, choose a language
+   or use **Detect** to recognize languages within the active multilingual pack.
+   To switch to a language in another pack, select that model in **Models**.
+   The Chinese pack offers simplified and traditional output.
+
+After you stop recording, the native CPU recognizer processes speech locally.
+This integration also works with **History → Transcribe again**. It supports
+neither live preview nor translation. A saved language outside the active
+pack falls back to detection or the pack's only language. Switching back
+restores the saved preference.
+
+The [pinned catalog](../src-tauri/crates/handy-core/src/catalog/tinyasr-packs.json)
+records language codes, compressed byte counts and SHA-256 digests from
+[Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models).
+Music Island verifies each file after download and before loading it. The
+compressed `tinyasr-*.tzf.gz` files live in the app's dictation models directory.
+Removing one pack keeps all other packs available.
+
 ### GigaAM-v4 and GigaAM Multilingual-v2
 
 In **Dictation → Models**, download **GigaAM-v4** for Russian and English or
@@ -449,6 +481,15 @@ Set `CMAKE`, `VULKAN_SDK`, `ORT_LIB_LOCATION` and optionally `MUSIC_ISLAND_VC_RE
 to the installed tools and redistributable directories. The script also recognizes
 local tools in `.local/tools`; those files are not part of the repository.
 
+The Windows workflow verifies the compressed TinyASR Silero detector against
+SHA-256 `4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`.
+It sets `MUSIC_ISLAND_TINYASR_VAD` to the absolute path of that
+[`silero_vad.onnx.gz`](https://huggingface.co/TelegramMessenger/TinyASR/blob/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz)
+on the runner before compiling the runtime DLL. TinyASR uses it for segmentation.
+The existing microphone detector stays separate. The optional
+`tinyasr_public_smoke` check exercises the packaged app on a disposable Windows
+desktop with public speech fixtures and all 38 language packs.
+
 `npm run dictation:bundle` builds the pinned inference DLL and writes a manifest
 with dependency sizes and hashes. `npm run tauri:build -- --no-bundle` builds that
 bundle and embeds it in the portable application. Release builds fail if the
@@ -503,8 +544,10 @@ Installed/selected models remain discoverable. This catalog filter does not chan
 the saved speech-recognition language. Recommendation badges name the model's
 recommended language independently of the interface locale.
 
-The Russian catalog lists GigaAM-v4 first and marks it as recommended. GigaAM v3
-E2E-RNN-T Q8 follows as an alternative. Previously selected models stay active.
+TinyASR appears first among available downloads when it supports the selected
+language. The Russian alternatives include GigaAM-v4 and GigaAM v3 E2E-RNN-T Q8.
+English alternatives include Parakeet Unified EN 0.6B Q8. Previously selected
+models stay active.
 
 The [Memento ASR investigation](MEMENTO_ASR.md) documents the installed Duo
 checkpoint and what would be needed to offer it as a model download.
@@ -528,9 +571,7 @@ stops independently. Repeated exit requests share one coordinator. After an 8s
 worker deadline the host requests exit; an additional 2s fallback closes a stuck
 process. Ordinary idle unloading and app shutdown are different lifecycle paths.
 
-## Recommendations and AI processing in 3.0
-
-The catalog uses the interface language for recommendations. Selecting only Russian puts GigaAM-v4 first in either interface language. Selecting only English puts Parakeet Unified EN 0.6B Q8 first. The pinned catalog supplies capabilities, download addresses and model terms. Changing the language keeps the active model and all installed or imported models available.
+## AI processing
 
 Settings → Dictation → **AI processing** connects an explicitly chosen provider and model. Use the dedicated AI shortcut to send recognized text for processing before inserting its response. Regular dictation stays local. The resulting text is also available in History. Provider processing and auto-submit remain off by default; a custom endpoint may itself be local or remote.
 

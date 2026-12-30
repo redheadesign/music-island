@@ -47,6 +47,17 @@ describe('TinyASR language packs', () => {
     expect(groups.catalog).toEqual([])
     expect(groups.packs).toEqual([])
   })
+
+  it('keeps other packs reachable from the installed card when the filter hides their downloads', () => {
+    const active = { ...tinyAsr, is_downloaded: true }
+    const models = [active, tinyAsrFrench, other]
+    const groups = groupModels(models, active.id, '', ['ru'])
+    expect(groups.offerMorePacks).toBe(active)
+    expect(groups.packs).toEqual([tinyAsrFrench])
+    expect(groups.catalog).toEqual([other])
+    expect(groupModels(models, active.id, '', ['de']).offerMorePacks).toBeUndefined()
+    expect(modelRecommendation(active, 'en', 'cy')).toBeNull()
+  })
 })
 
 describe('model catalogue after Handy import', () => {

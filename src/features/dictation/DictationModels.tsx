@@ -31,6 +31,8 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
   const phase = data.status?.phase
   const recognitionActive = phase === 'preparing' || phase === 'recording' || phase === 'streaming' || phase === 'transcribing'
   const groups = groupModels(data.models, activeModel?.id, query, languages, locale)
+  const packOptions = groups.packs.map(pack => ({ value: pack.id, label: modelLanguages(pack, locale) }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale))
   const variants = groups.variants
   const extraSize = variants ? formatDownloadBytes(
     (variants.streaming.size_bytes ?? variants.streaming.size_mb * 1024 ** 2) -
@@ -46,6 +48,12 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
   const run = (id: string, action: () => Promise<unknown>, after: Parameters<typeof c.run>[2] = 'none') => { void c.run(id, action, after).catch(() => {}) }
   const modelAction = (model: ModelInfo, action: 'download' | 'delete') => {
     setConfirmation(null)
+    if (action === 'download' && model.engine_type === 'TinyAsr' && groups.offerMorePacks) {
+      // Reveal progress and retry controls for the pack chosen from an
+      // installed card, even when the previous filter hid that language.
+      setLanguageFilter({ locale, codes: [model.supported_languages[0]] })
+      setPreviewTinyAsr(model.id)
+    }
     setErrors(current => ({ ...current, [model.id]: '' }))
     void c.run(`${action}:${model.id}`, () => action === 'download' ? api.downloadModel(model.id) : api.deleteModel(model.id), ['models', 'settings', 'runtime'], false).catch(reason => setErrors(current => ({ ...current, [model.id]: String(reason) })))
   }
@@ -64,7 +72,7 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
       languageSelector={packs.length > 1 && !downloading ? <Select
         ariaLabel={ru ? 'Языковой пакет TinyASR' : 'TinyASR language pack'}
         value={model.id}
-        options={packs.map(pack => ({ value: pack.id, label: modelLanguages(pack, locale) })).sort((a, b) => a.label.localeCompare(b.label, locale))}
+        options={packOptions}
         onChange={setPreviewTinyAsr}
       /> : null}
       selected={model.id === activeModel?.id}
@@ -79,6 +87,16 @@ export function DictationModels({ controller: c, locale }: { controller: Dictati
       onCancel={() => run('cancel-download', () => api.cancelDownload(model.id), 'models')}
       onSelect={() => run('select-model', () => api.setActiveModel(model.id), ['models', 'settings', 'runtime'])}
     >
+      {entry === groups.offerMorePacks ? <Select
+        ariaLabel={ru ? 'Другие языки TinyASR' : 'More TinyASR languages'}
+        placeholder={ru ? 'Скачать другой языковой пакет' : 'Download another language pack'}
+        value=""
+        options={packOptions}
+        onChange={id => {
+          const pack = groups.packs.find(candidate => candidate.id === id)
+          if (pack) setConfirmation({ model: pack, action: 'download' })
+        }}
+      /> : null}
       {family ? <Switch
         label={ru ? 'Версия с текстом во время записи' : 'Live transcription package'}
         hint={ru
